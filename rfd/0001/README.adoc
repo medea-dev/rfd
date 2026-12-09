@@ -1,0 +1,11 @@
+:showtitle:
+:toc: left
+:numbered:
+:icons: font
+:state: published
+:discussion: https://github.com/medea-dev/rfd/pull/1
+:labels: process
+:revremark: State: {state} | {discussion}
+
+= RFD 1 Requests for Discussion
+Hayden Young <hayden@hayden.moe>
