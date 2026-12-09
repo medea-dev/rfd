@@ -3,7 +3,7 @@
 :numbered:
 :icons: font
 :state: prediscussion
-:discussion: https://github.com/medea-dev/rfd/pull/NUM
+:discussion: https://github.com/medea-dev/rfd/pull/2
 :labels:
 :revremark: State: {state} | {discussion}
 
