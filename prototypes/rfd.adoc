@@ -1,0 +1,11 @@
+:showtitle:
+:toc: left
+:numbered:
+:icons: font
+:state: %STATE%
+:discussion: https://github.com/medea-dev/rfd/pull/NUM
+:labels:
+:revremark: State: {state} | {discussion}
+
+= RFD %NUM% %TITLE%
+%AUTHOR% <%EMAIL%>

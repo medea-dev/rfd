@@ -1,0 +1,34 @@
+[tasks.new]
+description = "Create a new RFD"
+usage = '''
+arg "<title>" help="The title of the RFD" required=#true
+flag "-a --author <author>" help="The author of the RFD (defaults to your Git username)"
+flag "-e --email <email>" help="The author of the RFD (defaults to your Git email)"
+flag "-s --state <state>" help="The state of the RFD" default="prediscussion" {
+  choices "prediscussion" "ideation" "discussion" "published" "committed" "abandoned"
+}
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+title="${usage_title?}"
+author="${usage_author:-$(git config user.name)}"
+email="${usage_email:-$(git config user.email)}"
+state="${usage_state:-prediscussion}"
+
+# get highest rfd number
+nextnum=$(find rfd -type d -mindepth 1 -maxdepth 1 -name "[0-9]*" | sort -n | tail -n 1 | awk -F/ '{print $2 + 1}')
+nextnum_pad=$(printf %04d $nextnum)
+
+esc() { printf '%s' "$1" | sed -e 's/[\/&|\\]/\\&/g'; }
+
+mkdir -p "rfd/$nextnum_pad"
+sed \
+  -e "s|%NUM%|$(esc "$nextnum")|g" \
+  -e "s|%AUTHOR%|$(esc "$author")|g" \
+  -e "s|%EMAIL%|$(esc "$email")|g" \
+  -e "s|%STATE%|$(esc "$state")|g" \
+  -e "s|%TITLE%|$(esc "$title")|g" \
+  prototypes/rfd.adoc > "rfd/$nextnum_pad/README.adoc"
+'''
