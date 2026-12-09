@@ -4,8 +4,110 @@
 :icons: font
 :state: prediscussion
 :discussion: https://github.com/medea-dev/rfd/pull/2
-:labels:
+:labels: organisation, governance
 :revremark: State: {state} | {discussion}
 
 = RFD 2 Governance Structure
 Hayden Young <hayden@hayden.moe>
+
+Medea is a community-driven project, and as such, it is important to have a
+clear governance structure in place to ensure that decisions are made in a fair
+and transparent manner. This RFD outlines the proposed governance structure for
+the project.
+
+== Team Responsibility
+
+This RFD documents that there are teams laid out with two key positions:
+
+* The Team Lead, who is responsible for the overall direction and management of
+  the team, and is broadly responsible for making decisions on a team's behalf.
+* The Deputy Team Lead, who is responsible for assisting the Team Lead and
+  taking on their responsibilities in their absence.
+
+Team leaders and deputy team leaders are expected to be active members of the
+community and to have a good understanding of the project's goals and
+objectives.
+
+Each team is expected to have a clear understanding of their responsibilities
+and publish an RFD outlining their goals and objectives, as well as the
+processes and procedures they will follow to achieve them. This RFD should be
+made publicly available in the same way as any other RFD, using the `team` and
+`organisation` labels.
+
+=== Elections
+
+Teams will hold elections for their team lead and deputy team lead positions,
+requiring a majority share of votes from community members. They are **not**
+expected to be held periodically or for a specific term unless a further RFD
+declares otherwise.
+
+Elections will be held in a fair and transparent manner, with all community
+members given adequate to vote. Initial elections will be held when a team is
+first formed and will be given a 2-day window to pick a leader, and subsequent
+elections must provide members a 1-week (or longer) window to allow adequate
+time to research candidates and vote.
+
+== Board of Governance ("the board")
+
+The board is responsible for overseeing the overall direction and
+"behind-the-scenes" work required to build and maintain Medea and all associated
+projects.
+
+The board will be comprised of the team leads and deputy team leads from each
+team, representing the interests of their respective teams and ensuring that the
+project as a whole is moving in the right direction.
+
+=== Meetings
+
+The board will hold meetings on a regular basis, with the frequency and format
+of these meetings to be determined by the board members. Meetings will be open
+to all community members via a publicly accessible platform unless sensitive
+information is expected to be divulged, in which case the board may choose to
+hold a closed meeting.
+
+This is to ensure that all community members have the opportunity to participate
+in and listen to the discussions and decisions being made by the board, but they
+should have no means of providing input on the discussions; if they wish to have
+input and are not a board member themselves, they should vote for a candidate
+that better represents their interests at the next team election.
+
+=== Votes
+
+It is likely that board meetings will come with Decision Items (DIs) that
+require a vote to be cast on the correct direction.
+
+In this scenario, team leads and deputy team leads will have one vote each, and
+the board will require a majority of votes to pass a DI. This document declares
+that a "majority" of votes is defined as being more than 80% in agreement.
+
+==== Split Votes
+
+Any vote with between 50% and 80% agreement is considered a split vote. In the
+event of a split vote, the board will open discussion from the community by way
+of a public vote, where each member is given a single vote each; The community
+should steer tiebreakers in this way to ensure the spirit and direction of the
+project is maintained.
+
+==== Declined Votes
+
+Any vote with less than 50% agreement is considered a declined vote. In the
+event of a declined vote, the board has decided to reject the decision.
+Alternative DIs can be proposed and voted on, but the original DI is rejected.
+
+=== Notes
+
+Meeting notes must be taken from all meetings of the board, and made publicly
+accessible by way of a Markdown document published to an agreed-upon repository.
+They must be published within 48 hours of the meeting adjourning, and must be
+made available to all community members.
+
+== Corporate Involvement
+
+Medea is a community-driven project, and as such, it is important to ensure that
+corporate involvement does not compromise the integrity of the project. The
+board will be responsible for ensuring that any _external_ corporate involvement
+is transparent and does not unduly influence the direction of the project.
+
+However, the board will **also** ensure that no more than 40% of its members are
+in the employ of a single corporation, to ensure that the project remains
+community-driven and not unduly influenced by any one corporate entity.
