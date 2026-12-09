@@ -2,7 +2,7 @@
 :toc: left
 :numbered:
 :icons: font
-:state: published
+:state: discussion
 :discussion: https://github.com/medea-dev/rfd/pull/1
 :labels: process
 :revremark: State: {state} | {discussion}
