@@ -1,0 +1,11 @@
+:showtitle:
+:toc: left
+:numbered:
+:icons: font
+:state: prediscussion
+:discussion: https://github.com/medea-dev/rfd/pull/NUM
+:labels:
+:revremark: State: {state} | {discussion}
+
+= RFD 2 Governance Structure
+Hayden Young <hayden@hayden.moe>
