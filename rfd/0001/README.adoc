@@ -75,8 +75,8 @@ considerations including wherever possible. Those can take the form of:
 * Economic:
 ** What is the relative cost of this idea (and/or alternative ideas) in terms of
 time and money?
-** What are the implications that this will have on the company over time, both
-short-term and long-term?
+** What are the implications that this will have on the organisation over time,
+both short-term and long-term?
 * End user outcomes and impact
 ** What does this idea look like in terms of how it impacts an end user?
 ** What are the outcomes for end users if we implement this idea versus
