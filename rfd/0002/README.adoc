@@ -112,7 +112,7 @@ require a vote to be cast on the correct direction.
 
 In this scenario, team leads and deputy team leads will have one vote each, and
 the board will require a majority of votes to pass a DI. This document declares
-that a "majority" of votes is defined as being more than 80% in agreement.
+that a "majority" of votes is defined as being **more than 70% in agreement**.
 
 ==== Absence of a Team Lead or Deputy Team Lead
 
@@ -135,11 +135,11 @@ DI on the project as a whole.
 
 ==== Split Votes
 
-Any vote with between 50% and 80% agreement is considered a split vote. In the
-event of a split vote, the board will open discussion from the community by way
-of a public vote, where each member is given a single vote each; The community
-should steer tiebreakers in this way to ensure the spirit and direction of the
-project is maintained.
+Any vote with **between 50% and 70% agreement** is considered a split vote. In
+the event of a split vote, the board will open discussion from the community by
+way of a public vote, where each member is given a single vote each; The
+community should steer tiebreakers in this way to ensure the spirit and
+direction of the project is maintained.
 
 ==== Declined Votes
 
@@ -161,6 +161,6 @@ corporate involvement does not compromise the integrity of the project. The
 board will be responsible for ensuring that any _external_ corporate involvement
 is transparent and does not unduly influence the direction of the project.
 
-However, the board will **also** ensure that no more than 40% of its members are
+However, the board will **also** ensure that no more than 30% of its members are
 in the employ of a single corporation, to ensure that the project remains
 community-driven and not unduly influenced by any one corporate entity.
