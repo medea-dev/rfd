@@ -51,6 +51,52 @@ At the time of writing, a method to ensure that elections are held in a fair
 and transparent manner is not yet defined, and should be considered an open item
 for a further RFD to refine.
 
+=== Inactivity
+
+In the event that a team lead or deputy team lead is inactive for a period of
+time, the board may choose to hold a new election for the position. This should
+be done by way of a Decision Item (see <<#votes, Votes>>) at the next convening
+of the board, and should be made publicly available to all community members.
+
+The board will be expected to provide a clear and concise explanation of the
+reasons for holding a new election, and the existing representative(s) of the
+team will be given the opportunity to provide a reason for their inactivity and
+to defend their position. The board will then make a decision on whether to
+hold a new election based on the information provided
+
+=== Resignations
+
+In the event that a team lead or deputy team lead wishes to resign from their
+position, the board will hold a new election for the position.
+
+The representative(s) resigning will be expected to provide an explanation for
+their resignation, although this is not mandatory, as it is understood that
+there may be personal reasons for their decision.
+
+The board **must** accept any and all resignations at the effective date
+provided by the resigning representative(s), and should schedule a new team
+election to fill the position as soon as possible, preferring to fill the
+position within 1 week of the resignation being accepted.
+
+=== Ejection/No Confidence
+
+In the event that a team lead or deputy team lead is found to be acting in a
+manner that is detrimental to the project or its community (either by breaching
+the (yet unwritten) code of conduct, their personal behaviour, breaching the
+rules around corporate involvement, or any such other infringement or action),
+the board may choose to hold a vote of no confidence in the representative(s) in
+question, and may choose to hold a new election for the position(s) if the vote
+of no confidence is passed.
+
+The board will be expected to provide a clear and concise explanation of the
+reasons for holding a vote of no confidence, and the existing representative(s)
+of the team will be given the opportunity to provide a reason for their actions
+prior to the vote being held.
+
+The representative(s) in question will **not** be allowed to vote on the matter,
+given that they are the subject of the vote, and will be expected to recuse
+themselves from the board meeting in which the vote is held.
+
 == Board of Governance ("the board")
 
 The board is responsible for overseeing the overall direction and
