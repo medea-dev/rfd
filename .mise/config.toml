@@ -32,3 +32,7 @@ sed \
   -e "s|%TITLE%|$(esc "$title")|g" \
   prototypes/rfd.adoc > "rfd/$nextnum_pad/README.adoc"
 '''
+
+[tools]
+jactionlint = { version = "2.7.1", workflow = "release.yaml" }
+shellcheck = "0.12.0"

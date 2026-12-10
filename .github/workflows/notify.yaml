@@ -1,0 +1,107 @@
+---
+name: Notify
+
+# pull_request_target runs the workflow from main with access to secrets, so
+# fork PRs can notify too. Never check out or execute PR code in here: PR
+# content is only ever read through the API and treated as data.
+on:
+  pull_request_target:
+    types:
+      - opened
+      - closed
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  discord-notify:
+    name: Notify Discord
+    if: >-
+      github.event.action == 'opened' ||
+      (github.event.action == 'closed' && github.event.pull_request.merged)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Extract RFD and send Discord webhook
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ACTION: ${{ github.event.action }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$WEBHOOK_URL" ]]; then
+            echo "::warning::DISCORD_WEBHOOK_URL is not set, skipping"
+            exit 0
+          fi
+
+          dir=$(
+            gh api --paginate "repos/$REPO/pulls/$PR/files" \
+              --jq '.[] | select(.status != "removed") | .filename' \
+              | awk -F/ '$1 == "rfd" && $2 ~ /^[0-9]+$/ { print $1 "/" $2 }' \
+              | sort -u | head -n1
+          )
+          if [[ -z "$dir" ]]; then
+            echo "no RFD edited in this PR, skipping"
+            exit 0
+          fi
+
+          # opened: read the PR head. merged: read what actually landed on main.
+          if [[ "$ACTION" == "closed" ]]; then
+            ref="$MERGE_SHA"
+          else
+            ref="refs/pull/$PR/head"
+          fi
+
+          doc=$(gh api -H 'Accept: application/vnd.github.raw' \
+            "repos/$REPO/contents/$dir/README.adoc?ref=$ref")
+
+          number=$((10#${dir#rfd/}))
+          title=$(sed -n -E "s/^= RFD ${number} (.*)$/\1/p" <<<"$doc" | head -n1)
+          state=$(sed -n -E 's/^:state:[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' <<<"$doc" | head -n1)
+
+          echo "RFD $number '$title' ($state) — $ACTION"
+
+          jq -n \
+            --arg action "$ACTION" \
+            --arg num "$number" --arg title "$title" \
+            --arg state "$state" --arg url "$PR_URL" \
+            '
+            (if $action == "opened" then {
+              heading: "RFD Raised",
+              description: "A new RFD has been raised for community review.",
+              color: 2829617,
+              label: "Review PR"
+            } else {
+              heading: "RFD Merged",
+              description: "RFD \($num) has been merged.",
+              color: 5763719,
+              label: "View PR"
+            } end) as $m
+            | {
+                embeds: [{
+                  title: "\($m.heading): RFD \($num) \($title)",
+                  description: $m.description,
+                  url: $url,
+                  color: $m.color,
+                  footer: { text: "Sent by RFD CI." },
+                  fields: [{ name: "State", value: "`\($state)`", inline: true }]
+                }],
+                components: [{
+                  type: 1,
+                  components: [{ type: 2, style: 5, label: $m.label, url: $url }]
+                }]
+              }
+            ' \
+          | curl --fail-with-body -sS -X POST \
+              -H 'Content-Type: application/json' \
+              --data-binary @- \
+              "${WEBHOOK_URL}?with_components=true"
