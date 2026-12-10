@@ -212,7 +212,10 @@ Alternative DIs can be proposed and voted on, but the original DI is rejected.
 Meeting notes must be taken from all meetings of the board, and made publicly
 accessible by way of a Markdown document published to an agreed-upon repository.
 They must be published within 48 hours of the meeting adjourning, and must be
-made available to all community members.
+made available to all community members. However, as explained in
+<<#sensitive-information, Sensitive Information>>, the board may publish a
+redacted version of the notes within 72 hours instead of the standard 24 if
+sensitive information was discussed during the meeting.
 
 == Corporate Involvement
 
