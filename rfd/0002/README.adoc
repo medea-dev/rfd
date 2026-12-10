@@ -42,10 +42,10 @@ expected to be held periodically or for a specific term unless a further RFD
 declares otherwise.
 
 Elections will be held in a fair and transparent manner, with all community
-members given adequate to vote. Initial elections will be held when a team is
-first formed and will be given a 2-day window to pick a leader, and subsequent
-elections must provide members a 1-week (or longer) window to allow adequate
-time to research candidates and vote.
+members given adequate opportunity to vote. Initial elections will be held when
+a team is first formed and will be given a 2-day window to pick a leader, and
+subsequent elections must provide members a 1-week (or longer) window to allow
+adequate time to research candidates and vote.
 
 == Board of Governance ("the board")
 
@@ -62,8 +62,8 @@ project as a whole is moving in the right direction.
 The board will hold meetings on a regular basis, with the frequency and format
 of these meetings to be determined by the board members. Meetings will be open
 to all community members via a publicly accessible platform unless sensitive
-information is expected to be divulged, in which case the board may choose to
-hold a closed meeting.
+information is expected to be divulged, in which case the board will hold a
+closed meeting, subject to the section below.
 
 This is to ensure that all community members have the opportunity to participate
 in and listen to the discussions and decisions being made by the board, but they
