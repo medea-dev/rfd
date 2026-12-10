@@ -187,6 +187,20 @@ way of a public vote, where each member is given a single vote each; The
 community should steer tiebreakers in this way to ensure the spirit and
 direction of the project is maintained.
 
+Community votes will be open for a minimum period of 3 business days, and the
+results will be published to the community in a timely manner.
+
+A community vote is beholden to the same rules of majority as a board vote
+(requiring 70% of respondents to agree), but with the caveat that votes are only
+tallied if explicitly cast. A community member who opts to not vote (or misses
+the window to vote) will not be counted towards the final tally of votes to
+ensure that the results of the vote are not dependent on a large number of
+people with varying levels of availability and interest in the matter at hand.
+
+The board will acknowledge the results of the community vote and will treat the
+results as a binding decision on the matter, and will take appropriate action
+accordingly.
+
 ==== Declined Votes
 
 Any vote with less than 50% agreement is considered a declined vote. In the
