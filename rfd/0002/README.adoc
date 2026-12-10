@@ -71,6 +71,36 @@ should have no means of providing input on the discussions; if they wish to have
 input and are not a board member themselves, they should vote for a candidate
 that better represents their interests at the next team election.
 
+==== Sensitive Information
+
+Sensitive information is defined as any information that, if made public, could
+jeopardize the security or integrity of the project or its members, and may
+include, but is not limited to:
+
+* Vulnerability disclosures
+* Legal matters
+* Confidential information about team members or contributors
+* Confidential information about the project's finances or funding sources
+* Any other information that the board determines to be sensitive and not
+  suitable for public disclosure.
+
+In the event that sensitive information is expected to be discussed, the board
+must hold a closed meeting, and only board members will be allowed to attend.
+
+The board will make a decision on whether to hold a closed meeting based on the
+nature of the information being discussed and the potential impact of its
+disclosure on the project and its members.
+
+When the board holds a closed meeting, they must provide a summary of the
+discussion, including any decisions made and actions taken, to the community in
+a timely manner, while ensuring that sensitive information is not disclosed.
+This summary should be made publicly available in the same way as any other
+meeting notes, and should be published within _72_ hours, to allow for any
+necessary censorship of sensitive information. The board will also provide a
+clear and concise explanation of the reasons for holding a closed meeting, to
+ensure that the community understands the board's decision-making process and
+the rationale behind it.
+
 === Votes
 
 It is likely that board meetings will come with Decision Items (DIs) that
