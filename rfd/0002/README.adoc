@@ -148,7 +148,7 @@ discussion, including any decisions made and actions taken, to the community in
 a timely manner, while ensuring that sensitive information is not disclosed.
 This summary should be made publicly available in the same way as any other
 meeting notes, and should be published within _72_ hours, to allow for any
-necessary censorship of sensitive information. The board will also provide a
+necessary redaction of sensitive information. The board will also provide a
 clear and concise explanation of the reasons for holding a closed meeting, to
 ensure that the community understands the board's decision-making process and
 the rationale behind it.
