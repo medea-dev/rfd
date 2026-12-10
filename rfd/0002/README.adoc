@@ -47,6 +47,10 @@ a team is first formed and will be given a 2-day window to pick a leader, and
 subsequent elections must provide members a 1-week (or longer) window to allow
 adequate time to research candidates and vote.
 
+At the time of writing, a method to ensure that elections are held in a fair
+and transparent manner is not yet defined, and should be considered an open item
+for a further RFD to refine.
+
 == Board of Governance ("the board")
 
 The board is responsible for overseeing the overall direction and
