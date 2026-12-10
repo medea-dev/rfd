@@ -80,6 +80,25 @@ In this scenario, team leads and deputy team leads will have one vote each, and
 the board will require a majority of votes to pass a DI. This document declares
 that a "majority" of votes is defined as being more than 80% in agreement.
 
+==== Absence of a Team Lead or Deputy Team Lead
+
+In the event that a team lead or deputy team lead is absent from a board
+meeting, but a DI has been proposed, the team lead or deputy team lead may:
+
+* Delegate their vote to another member of the board
+* Vote in absentia, by way of a private message to the board chair, who will
+  then cast the vote on their behalf.
+* Delegate their vote to the deputy team lead of their team, if they are also
+  present at the meeting.
+
+If neither the team lead nor deputy team lead is present at the meeting, the
+vote will be considered absent and will not be counted towards the final tally
+of votes. In this case, the board may choose to delay the vote until a later
+date when all team leads and deputy team leads are present, or they may choose
+to proceed with the vote without the absent members' input. The board will make
+this decision based on the importance of the DI and the potential impact of the
+DI on the project as a whole.
+
 ==== Split Votes
 
 Any vote with between 50% and 80% agreement is considered a split vote. In the
