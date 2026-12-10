@@ -119,7 +119,9 @@ This is to ensure that all community members have the opportunity to participate
 in and listen to the discussions and decisions being made by the board, but they
 should have no means of providing input on the discussions; if they wish to have
 input and are not a board member themselves, they should vote for a candidate
-that better represents their interests at the next team election.
+that better represents their interests at the next team election, or make their
+concerns known to another board member, who may choose to trigger a vote of no
+confidence per the section on <<#ejection-no-confidence, Ejection/No Confidence>>.
 
 ==== Sensitive Information
 
