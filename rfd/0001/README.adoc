@@ -217,7 +217,7 @@ merged into main, then the RFD will appear in the main branch.
 
 You will first need to reserve the number you wish to use for your RFD. This
 number should be the next available RFD number from looking at the current
-`git branch -r` output.
+PRs, branches and the filesystem.
 
 ==== Create a branch for your RFD
 
