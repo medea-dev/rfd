@@ -1,0 +1,265 @@
+:showtitle:
+:toc: left
+:numbered:
+:icons: font
+:state: discussion
+:discussion: https://github.com/medea-dev/rfd/pull/2
+:labels: organisation, governance
+:revremark: State: {state} | {discussion}
+
+= RFD 2 Governance Structure
+Hayden Young <hayden@hayden.moe>
+
+Medea is a community-driven project, and as such, it is important to have a
+clear governance structure in place to ensure that decisions are made in a fair
+and transparent manner. This RFD outlines the proposed governance structure for
+the project.
+
+== "Community Members"
+
+The definition of a "community member" is intentionally left vague, as it is
+understood that the project is open to all, and that anyone who contributes to
+the project in any way is considered a community member. However, for the
+purposes of tracking, a further RFD is expected to define a more formal
+definition of a community member, and the process by which community members
+can be tracked and verified.
+
+When this RFD has been accepted, this RFD will be updated to point to it as a
+reference.
+
+== Team Responsibility
+
+This RFD documents that there are teams laid out with two key positions:
+
+* The Team Lead, who is responsible for the overall direction and management of
+  the team, and is broadly responsible for making decisions on a team's behalf.
+* The Deputy Team Lead, who is responsible for assisting the Team Lead and
+  taking on their responsibilities in their absence.
+
+Team leaders and deputy team leaders are expected to be active members of the
+community and to have a good understanding of the project's goals and
+objectives.
+
+Each team is expected to have a clear understanding of their responsibilities
+and publish an RFD outlining their goals and objectives, as well as the
+processes and procedures they will follow to achieve them. This RFD should be
+made publicly available in the same way as any other RFD, using the `team` and
+`organisation` labels.
+
+=== Elections
+
+Teams will hold elections for their team lead and deputy team lead positions,
+requiring a majority share of votes from community members. They are **not**
+expected to be held periodically or for a specific term unless a further RFD
+declares otherwise.
+
+Elections will be held in a fair and transparent manner, with all community
+members given adequate opportunity to vote. Initial elections will be held when
+a team is first formed and will be given a 2-day window to pick a leader, and
+subsequent elections must provide members a 1-week (or longer) window to allow
+adequate time to research candidates and vote.
+
+At the time of writing, a method to ensure that elections are held in a fair
+and transparent manner is not yet defined, and should be considered an open item
+for a further RFD to refine.
+
+=== Inactivity
+
+In the event that a team lead or deputy team lead is inactive for a period of
+time, the board may choose to trigger a new election for the position. This
+should be done by way of a Decision Item (see <<#votes, Votes>>) at the next
+convening of the board, and should be made publicly available to all community
+members.
+
+The board will be expected to provide a clear and concise explanation of the
+reasons for holding a new election, and the existing representative(s) of the
+team will be given the opportunity to provide a reason for their inactivity and
+to defend their position. The board will then make a decision on whether to
+trigger a new election based on the information provided.
+
+=== Resignations
+
+In the event that a team lead or deputy team lead wishes to resign from their
+position, the board will trigger a new election for the position.
+
+The representative(s) resigning will be expected to provide an explanation for
+their resignation, although this is not mandatory, as it is understood that
+there may be personal reasons for their decision.
+
+The board **must** accept any and all resignations at the effective date
+provided by the resigning representative(s), and should schedule a new team
+election to fill the position as soon as possible, preferring to fill the
+position within 1 week of the resignation being accepted.
+
+=== Ejection/No Confidence
+
+In the event that a team lead or deputy team lead is found to be acting in a
+manner that is detrimental to the project or its community (either by breaching
+the (yet unwritten) code of conduct, their personal behaviour, breaching the
+rules around corporate involvement, or any such other infringement or action),
+the board may choose to hold a vote of no confidence in the representative(s) in
+question, and will trigger a new election for the position(s) if the vote of no
+confidence is passed.
+
+The board will be expected to provide a clear and concise explanation of the
+reasons for holding a vote of no confidence, and the existing representative(s)
+of the team will be given the opportunity to provide a reason for their actions
+prior to the vote being held.
+
+The representative(s) in question will **not** be allowed to vote on the matter,
+given that they are the subject of the vote, and will be expected to recuse
+themselves from the board meeting in which the vote is held.
+
+== Board of Governance ("the board")
+
+The board is responsible for overseeing the overall direction and
+"behind-the-scenes" work required to build and maintain Medea and all associated
+projects.
+
+The board will be comprised of the team leads and deputy team leads from each
+team, representing the interests of their respective teams and ensuring that the
+project as a whole is moving in the right direction.
+
+=== Meetings
+
+The board will hold meetings on a regular basis, with the frequency and format
+of these meetings to be determined by the board members. Meetings will be open
+to all community members via a publicly accessible platform unless sensitive
+information is expected to be divulged, in which case the board will hold a
+closed meeting, subject to the section below.
+
+This is to ensure that all community members have the opportunity to participate
+in and listen to the discussions and decisions being made by the board, but they
+should have no means of providing input on the discussions; if they wish to have
+input and are not a board member themselves, they should vote for a candidate
+that better represents their interests at the next team election, or make their
+concerns known to another board member, who may choose to trigger a vote of no
+confidence per the section on <<#ejection-no-confidence, Ejection/No Confidence>>.
+
+==== Sensitive Information
+
+Sensitive information is defined as any information that, if made public, could
+jeopardize the security or integrity of the project or its members, and may
+include, but is not limited to:
+
+* Vulnerability disclosures
+* Legal matters
+* Confidential information about team members or contributors
+* Confidential information about the project's finances or funding sources
+* Any other information that the board determines to be sensitive and not
+  suitable for public disclosure.
+
+In the event that sensitive information is expected to be discussed, the board
+must hold a closed meeting, and only board members will be allowed to attend.
+
+The board will make a decision on whether to hold a closed meeting based on the
+nature of the information being discussed and the potential impact of its
+disclosure on the project and its members.
+
+When the board holds a closed meeting, they must provide a summary of the
+discussion, including any decisions made and actions taken, to the community in
+a timely manner, while ensuring that sensitive information is not disclosed.
+This summary should be made publicly available in the same way as any other
+meeting notes, and should be published within _72_ hours, to allow for any
+necessary redaction of sensitive information. The board will also provide a
+clear and concise explanation of the reasons for holding a closed meeting, to
+ensure that the community understands the board's decision-making process and
+the rationale behind it.
+
+=== Votes
+
+It is likely that board meetings will come with Decision Items (DIs) that
+require a vote to be cast on the correct direction.
+
+In this scenario, team leads and deputy team leads will have one vote each, and
+the board will require a supermajority of votes to pass a DI, with a simple
+majority resulting in a <<#split-vote|split vote>>.
+
+This document defines the two kinds of majority as such:
+* That a "supermajority" of votes is defined as being **more than 70% in
+  agreement**.
+* That a "simple majority" of votes is defined as being **more than 50% in
+  agreement**.
+
+==== Voting with Sensitive Context
+
+In the event that a vote is to be held on a DI that contains sensitive
+information, the board will hold a closed vote, and only board members will be
+allowed to cast their votes.
+
+In this scenario, to ensure that a quick decision can be taken, especially on
+time-sensitive matters, the board will **only require a simple majority** of
+votes to pass a DI.
+
+This only applies to votes on DIs that contain sensitive information, and the
+board will make a decision on whether to hold a closed vote based on the nature
+of the information being discussed and the potential impact of its disclosure
+on the project and its members.
+
+==== Absence of a Team Lead or Deputy Team Lead
+
+In the event that a team lead or deputy team lead is absent from a board
+meeting, but a DI has been proposed, the team lead or deputy team lead may:
+
+* Delegate their vote to another member of the board
+* Vote in absentia, by way of a private message to the board chair, who will
+  then cast the vote on their behalf.
+* Delegate their vote to the deputy team lead of their team, if they are also
+  present at the meeting.
+
+If neither the team lead nor deputy team lead is present at the meeting, the
+vote will be considered absent and will not be counted towards the final tally
+of votes. In this case, the board may choose to delay the vote until a later
+date when all team leads and deputy team leads are present, or they may choose
+to proceed with the vote without the absent members' input. The board will make
+this decision based on the importance of the DI and the potential impact of the
+DI on the project as a whole.
+
+==== Split Votes
+
+Any vote with only a simple majority is considered a split vote. In the event
+of a split vote, the board will open discussion from the community by way of a
+public vote, where each member is given a single vote each; The community
+should steer tiebreakers in this way to ensure the spirit and direction of the
+project is maintained.
+
+Community votes will be open for a minimum period of 3 business days, and the
+results will be published to the community in a timely manner.
+
+A community vote requires a supermajority to be passed, but with the caveat that
+votes are only tallied if explicitly cast. A community member who opts to not
+vote (or misses the window to vote) will not be counted towards the final tally
+of votes to ensure that the results of the vote are not dependent on a large
+number of people with varying levels of availability and interest in the matter
+at hand.
+
+The board will acknowledge the results of the community vote and will treat the
+results as a binding decision on the matter, and will take appropriate action
+accordingly.
+
+==== Declined Votes
+
+Any vote with less than a simple majority is considered a declined vote. In the
+event of a declined vote, the board has decided to reject the decision.
+Alternative DIs can be proposed and voted on, but the original DI is rejected.
+
+=== Notes
+
+Meeting notes must be taken from all meetings of the board, and made publicly
+accessible by way of a Markdown document published to an agreed-upon repository.
+They must be published within 48 hours of the meeting adjourning, and must be
+made available to all community members. However, as explained in
+<<#sensitive-information, Sensitive Information>>, the board may publish a
+redacted version of the notes within 72 hours instead of the standard 24 if
+sensitive information was discussed during the meeting.
+
+== Corporate Involvement
+
+Medea is a community-driven project, and as such, it is important to ensure that
+corporate involvement does not compromise the integrity of the project. The
+board will be responsible for ensuring that any _external_ corporate involvement
+is transparent and does not unduly influence the direction of the project.
+
+However, the board will **also** ensure that no more than 30% of its members are
+in the employ of a single corporation, to ensure that the project remains
+community-driven and not unduly influenced by any one corporate entity.
