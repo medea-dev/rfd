@@ -159,8 +159,14 @@ It is likely that board meetings will come with Decision Items (DIs) that
 require a vote to be cast on the correct direction.
 
 In this scenario, team leads and deputy team leads will have one vote each, and
-the board will require a majority of votes to pass a DI. This document declares
-that a "majority" of votes is defined as being **more than 70% in agreement**.
+the board will require a supermajority of votes to pass a DI, with a simple
+majority resulting in a <<#split-vote|split vote>>.
+
+This document defines the two kinds of majority as such:
+* That a "supermajority" of votes is defined as being **more than 70% in
+  agreement**.
+* That a "simple majority" of votes is defined as being **more than 50% in
+  agreement**.
 
 ==== Absence of a Team Lead or Deputy Team Lead
 
@@ -183,21 +189,21 @@ DI on the project as a whole.
 
 ==== Split Votes
 
-Any vote with **between 50% and 70% agreement** is considered a split vote. In
-the event of a split vote, the board will open discussion from the community by
-way of a public vote, where each member is given a single vote each; The
-community should steer tiebreakers in this way to ensure the spirit and
-direction of the project is maintained.
+Any vote with only a simple majority is considered a split vote. In the event
+of a split vote, the board will open discussion from the community by way of a
+public vote, where each member is given a single vote each; The community
+should steer tiebreakers in this way to ensure the spirit and direction of the
+project is maintained.
 
 Community votes will be open for a minimum period of 3 business days, and the
 results will be published to the community in a timely manner.
 
-A community vote is beholden to the same rules of majority as a board vote
-(requiring 70% of respondents to agree), but with the caveat that votes are only
-tallied if explicitly cast. A community member who opts to not vote (or misses
-the window to vote) will not be counted towards the final tally of votes to
-ensure that the results of the vote are not dependent on a large number of
-people with varying levels of availability and interest in the matter at hand.
+A community vote requires a supermajority to be passed, but with the caveat that
+votes are only tallied if explicitly cast. A community member who opts to not
+vote (or misses the window to vote) will not be counted towards the final tally
+of votes to ensure that the results of the vote are not dependent on a large
+number of people with varying levels of availability and interest in the matter
+at hand.
 
 The board will acknowledge the results of the community vote and will treat the
 results as a binding decision on the matter, and will take appropriate action
@@ -205,7 +211,7 @@ accordingly.
 
 ==== Declined Votes
 
-Any vote with less than 50% agreement is considered a declined vote. In the
+Any vote with less than a simple majority is considered a declined vote. In the
 event of a declined vote, the board has decided to reject the decision.
 Alternative DIs can be proposed and voted on, but the original DI is rejected.
 
