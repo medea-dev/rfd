@@ -202,7 +202,9 @@ We will go over this in more detail. Let's walk through the life of a RFD.
 There is a _prototype_ script in this repository, `mise run new`, that will
 automate the process when used like this:
 
- $ mise run new "My title here"
+ $ mise run new "My title here" 42
+
+For more information on how to use the script, run `mise run new --help`.
 
 If you wish to create a new RFD by hand, or understand the process in greater
 detail, read on.
