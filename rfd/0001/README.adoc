@@ -208,8 +208,8 @@ If you wish to create a new RFD by hand, or understand the process in greater
 detail, read on.
 
 **NOTE:** Never at anytime through the process do you push directly to the
-master branch. Once your pull request (PR) with your RFD in your branch is
-merged into master, then the RFD will appear in the master branch.
+main branch. Once your pull request (PR) with your RFD in your branch is
+merged into main, then the RFD will appear in the main branch.
 
 === Reserve a RFD number
 
@@ -226,7 +226,7 @@ Before creating the branch, verify that it does not already exist:
  $ git branch -rl *0042
 
 If you see a branch there (but not a corresponding sub-directory in `rfd` in
-master), it is possible that the RFD is currently being created; stop and check
+main), it is possible that the RFD is currently being created; stop and check
 with co-workers before proceeding! Once you have verified that the branch
 doesn't exist, create it locally and switch to it:
 
@@ -251,7 +251,7 @@ Push your changes to your RFD branch in the RFD repo.
  $ git commit -m '0042: Adding placeholder for RFD <Title>'
  $ git push origin 0042
 
-After your branch is pushed, the table in the README on the master branch will
+After your branch is pushed, the table in the README on the main branch will
 update automatically with the new RFD. If you ever change the name of the RFD in
 the future, the table will update as well. Whenever information about the state
 of the RFD changes, this updates the table as well. The single source of truth
@@ -292,7 +292,7 @@ branch, then:
 ==== Open a Pull Request
 
 Open a pull request on GitHub to merge your branch, in this case `0042` into the
-master branch.
+main branch.
 
 After the pull request is opened, anyone subscribed to the repo will get a
 notification that you have opened a pull request and can read your RFD and give
@@ -312,7 +312,7 @@ of yours, then do not make the comment.
 ==== Merge the Pull Request
 
 After there has been time for folks to leave comments, the RFD can be merged
-into master and changed from the `discussion` state to the `published` state.
+into main and changed from the `discussion` state to the `published` state.
 The timing is left to your discretion: you decide when to open the pull request,
 and you decide when to merge it. As a guideline, 3-5 business days to comment on
 your RFD before merging seems reasonable -- but circumstances (e.g., time zones,
@@ -343,7 +343,7 @@ feature branch, each logically independent change to an RFD is placed into a
 separate branch named after the RFD number and the focus of the change (e.g.
 `0001_rfd_modification`). Once a change branch is ready for broader review and
 feedback, open a pull request requesting to merge the change branch (e.g.
-`0001_rfd_modification`) into the `master` branch with the original RFD authors
+`0001_rfd_modification`) into the `main` branch with the original RFD authors
 as reviewers. The discussion and merge process as described previously for new
 RFDs is then followed.
 
