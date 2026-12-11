@@ -168,6 +168,21 @@ This document defines the two kinds of majority as such:
 * That a "simple majority" of votes is defined as being **more than 50% in
   agreement**.
 
+==== Voting with Sensitive Context
+
+In the event that a vote is to be held on a DI that contains sensitive
+information, the board will hold a closed vote, and only board members will be
+allowed to cast their votes.
+
+In this scenario, to ensure that a quick decision can be taken, especially on
+time-sensitive matters, the board will **only require a simple majority** of
+votes to pass a DI.
+
+This only applies to votes on DIs that contain sensitive information, and the
+board will make a decision on whether to hold a closed vote based on the nature
+of the information being discussed and the potential impact of its disclosure
+on the project and its members.
+
 ==== Absence of a Team Lead or Deputy Team Lead
 
 In the event that a team lead or deputy team lead is absent from a board
