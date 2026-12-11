@@ -70,7 +70,7 @@ the decisions we’ve made and why.
 * Document the determination.
 
 While not applicable in every case, we should include org and customer
-considerations including wherever possible. Those can take the form of:
+considerations wherever possible. Those can take the form of:
 
 * Economic:
 ** What is the relative cost of this idea (and/or alternative ideas) in terms of
