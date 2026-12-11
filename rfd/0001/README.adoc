@@ -133,8 +133,7 @@ It looks like:
 Hayden Young <hayden@hayden.moe>; Other Person <hello@mydoma.in>
 ----
 
-
-We keep track of three pieces of metadata:
+We keep track of four pieces of metadata:
 
 * `authors`: The authors (and therefore owners) of an RFD. They should be listed
   with their name and e-mail address.
