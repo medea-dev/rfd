@@ -15,6 +15,18 @@ clear governance structure in place to ensure that decisions are made in a fair
 and transparent manner. This RFD outlines the proposed governance structure for
 the project.
 
+== "Community Members"
+
+The definition of a "community member" is intentionally left vague, as it is
+understood that the project is open to all, and that anyone who contributes to
+the project in any way is considered a community member. However, for the
+purposes of tracking, a further RFD is expected to define a more formal
+definition of a community member, and the process by which community members
+can be tracked and verified.
+
+When this RFD has been accepted, this RFD will be updated to point to it as a
+reference.
+
 == Team Responsibility
 
 This RFD documents that there are teams laid out with two key positions:
