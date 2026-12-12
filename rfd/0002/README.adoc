@@ -24,7 +24,7 @@ purposes of tracking, a further RFD is expected to define a more formal
 definition of a community member, and the process by which community members
 can be tracked and verified.
 
-When this RFD has been accepted, this RFD will be updated to point to it as a
+When that RFD has been accepted, this RFD will be updated to point to it as a
 reference.
 
 == Team Responsibility
@@ -184,8 +184,8 @@ This document defines the two kinds of majority as such:
 ==== Voting with Sensitive Context
 
 In the event that a vote is to be held on a DI that contains sensitive
-information, the board will hold a closed vote, and only board members will be
-allowed to cast their votes.
+information, the board will hold a closed vote (i.e. a vote that is not
+publicly-communicated for security purposes).
 
 In this scenario, to ensure that a quick decision can be taken, especially on
 time-sensitive matters, the board will **only require a simple majority** of
