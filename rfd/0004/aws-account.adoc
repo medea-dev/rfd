@@ -65,7 +65,7 @@ key.
 These rules apply to the sign-in:
 
 * The root password has 120 random characters in ten parts. Each custodian receives six of the
-  parts, encrypted for their session key and their backup key.
+  parts, encrypted for their primary key and their backup key.
 * Any three custodians together know the full password. Any two custodians lack one part of 12
   characters, which they cannot guess.
 * One custodian holds the security key of the root user, and a second custodian holds a spare.

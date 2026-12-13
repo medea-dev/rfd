@@ -213,7 +213,8 @@ The db contains the Boot CA and not the keys that sign images. This gives us thr
 The KMS creates each boot signing key. The custodians then use the Boot CA to sign its
 certificate in a root session. The published script contains the fingerprint of the public key.
 Before the session, the security team reads the public key from the KMS and makes sure that the
-fingerprint is the same.
+fingerprint is the same. One boot signing key signs all releases during its life, so a release
+does not need a root session.
 
 Firmware quality varies, so phase 1 must test this design on real servers. If the firmware of
 a server rejects images under the Boot CA, its db must list the signing certificates directly.
@@ -498,6 +499,17 @@ The root keys are the PK, the KEK, the Boot CA and the original PCR key. They ar
 CloudHSM, a dedicated HSM that only we can use. AWS documents that it cannot view our keys or
 use them <<chsm-faq>>.
 
+[[custodian-keys]]
+Each custodian has three personal security keys. A security key is a hardware token, such as a
+YubiKey, that uses a private key but does not reveal it.
+
+* The primary key is the security key that the custodian uses in a root session. It approves the
+  use of root keys, signs the trust manifest and decrypts the escrow share.
+* The admin key approves only changes to HSM users.
+* The backup key decrypts the escrow share if the custodian loses the primary key.
+
+These rules apply in CloudHSM:
+
 * Each custodian has two CloudHSM users: one that approves the use of keys, and one that manages
   users. Each has its own approval key, on a separate personal security key.
 * CloudHSM uses the same key for approval and for sign-in <<chsm-mfa>>. Each of these users
@@ -515,7 +527,7 @@ use them <<chsm-faq>>.
 * The owner can delete a key without approval, because the approval rule in CloudHSM does not
   cover deletion. One person who knows the password of the owner can therefore delete the root
   keys. For this reason, we split that password. It has 30 random characters in ten parts. Each
-  custodian receives six of the parts, encrypted for their session key and their backup key. Any
+  custodian receives six of the parts, encrypted for their primary key and their backup key. Any
   three custodians together know the full password. Any two custodians lack one part of three
   characters, and CloudHSM locks a user after five wrong passwords.
 * The session computer sees the full password at each sign-in. Before the owner signs out, a
@@ -575,7 +587,7 @@ outside AWS.
 . One custodian wipes a computer without a network connection, and creates an escrow key pair on it.
 . The custodian splits the private half into five shares. Any three shares can restore it.
 . The custodian restores the private half from three shares and makes sure that it is identical.
-. Each custodian receives one share, encrypted for their session key and their backup key.
+. Each custodian receives one share, encrypted for their primary key and their backup key.
 . Each custodian makes sure that both of their keys decrypt the share.
 . The custodians export a trial key and make sure that the private half can decrypt it.
 . The first custodian erases the private half and wipes the computer again.
@@ -606,7 +618,8 @@ travel.
 
 . Publish the date, the purpose and the script one week before the session.
 . Start the call with at least three custodians and one witness who is not a custodian.
-. Create the HSM from the latest backup.
+. Create the HSM from the latest backup. No HSM runs between sessions, because an HSM that runs
+  all year costs about USD 12,300. See <<cost>>.
 . Compare the list of HSM users with the published list. If they differ, stop the session.
 . One custodian prepares each request. The HSM returns an approval token for it.
 . Each custodian makes sure that the request on the shared screen matches the script, then signs
@@ -720,6 +733,7 @@ finds a disk that only the TPM can unlock.
 
 Other users change only their image verification rules, if they have any.
 
+[[cost]]
 == Cost
 
 [cols="3,2"]
@@ -743,12 +757,7 @@ Other users change only their image verification rules, if they have any.
   for the root session and the test of the escrow copy. A custodian change needs an extra session.
 |===
 
-Each custodian has these security keys:
-
-* a session key, which approves the use of root keys, signs the trust manifest and decrypts the
-  escrow share
-* an admin key, which approves only changes to HSM users
-* a backup key, which decrypts the escrow share if the custodian loses the session key
+<<custodian-keys,Root keys: AWS CloudHSM>> describes the three security keys of a custodian.
 
 The CloudHSM price of USD 1.40 applies to the Stockholm region (`eu-north-1`). The second HSM
 exists only to make sure that the new backup restores. A CloudHSM that runs all year costs about
