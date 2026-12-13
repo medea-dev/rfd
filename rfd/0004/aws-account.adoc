@@ -1,0 +1,111 @@
+// Appendix of RFD 4. README.adoc includes this file.
+[appendix]
+[[aws-account]]
+== Roles in the AWS account
+
+The AWS account belongs to the project and not to a person. It contains only the PKI. No person
+has standing administrator access. All access goes through these IAM roles:
+
+[cols="2,3,4"]
+|===
+| Role | Who can use it | What it can do
+
+| `release-signer`
+| Only the release workflow, from the protected GitHub environment
+| Ask the KMS for signatures with the release boot signing key and the PCR key. Nothing else.
+
+| `factory-signer`
+| Only the Image Factory service
+| Ask the KMS for signatures with its own keys and the PCR key. Nothing else.
+
+| `session-operator`
+| Custodians, with a security key, for at most 12 hours
+| Create and delete the HSM and the session computer. It cannot delete backups, it cannot use or
+  change KMS keys, and it cannot change roles.
+
+| `emergency-stop`
+| Custodians, with a security key
+| Disable a KMS key. It cannot enable, use or change a key.
+
+| `auditor`
+| The security team
+| Read the logs and the configuration. It cannot change anything.
+
+| Root user
+| Three custodians together. See <<root-user>>.
+| Everything that the access rules of a KMS key do not refuse. Only this user can create, enable
+  or delete a KMS key, change a role or delete a backup.
+|===
+
+These rules make the roles effective:
+
+* The access rules of each KMS key allow signatures only from the signer roles that need the key.
+  They refuse every other role, which includes `session-operator`. Nobody can change these rules.
+* The `release-signer` role accepts a GitHub token only if it names the release workflow file, a
+  protected tag and the protected environment.
+* No role can create or change a role, so only the root user can add access.
+* Each sign-in of the root user sends an alert to a public channel. Each use of `session-operator`
+  or `emergency-stop` does the same.
+* Each change to a role, to a KMS key or to the log configuration also sends an alert. The logs go
+  to storage that nobody can change or delete for one year.
+* The trust manifest lists the roles and their rules, so that anyone can compare them.
+
+With these roles, one person cannot use a build key in AWS. One custodian can disable a build
+key, and that stops releases until the root user enables the key again. The `session-operator`
+role cannot delete the CloudHSM backups, and AWS keeps a deleted backup for seven days. It cannot
+use the root keys, because CloudHSM has its own users.
+
+[[root-user]]
+=== The root user
+
+AWS has no rule that makes the root user need three people. We therefore use two measures. The
+first makes the sign-in need three custodians. The second stops the root user from using a build
+key.
+
+These rules apply to the sign-in:
+
+* The root password has 120 random characters in ten parts. Each custodian receives six of the
+  parts, encrypted for their session key and their backup key.
+* Any three custodians together know the full password. Any two custodians lack one part of 12
+  characters, which they cannot guess.
+* One custodian holds the security key of the root user, and a second custodian holds a spare.
+* The session computer sees the full password at each sign-in. Before the root user signs out, a
+  script therefore sets a new password and encrypts its new parts for the custodians.
+* The mailbox of the root user can reset the root password. The password of that mailbox has the
+  same ten parts. <<open-questions>> asks who owns the mailbox.
+
+These rules apply to each KMS key:
+
+* The root user sets the access rules when it creates the key. The rules give nobody the right
+  to change them, and that includes the root user.
+* The rules allow a signature only from a signer role. The session of that role must come from the
+  expected identity provider, which is the service that proves who the caller is.
+* The rules allow `emergency-stop` to disable the key, and `auditor` to read the public key. They
+  allow the root user to enable or delete the key. They allow nothing else.
+* A change of access therefore needs a new key. For a boot signing key, the next root session
+  certifies the new key. For the PCR key, the custodians import the original from CloudHSM again,
+  which needs three approvals.
+
+The root user keeps the right to delete a key for these reasons:
+
+* With fixed rules, somebody must hold this right, or nobody can ever delete a key.
+* We delete a boot signing key when we replace it on schedule. A disabled key is weaker, because
+  the root user can enable it again.
+* The gain is small. A retired key is no more dangerous than the current key, because the firmware
+  trusts both and the same signer role uses both.
+* The cost is also small. The root user can delete a current build key, but a root session
+  restores it. The root user can already close the full account.
+
+The alternative is that nobody can delete a key. Each retired key then stays disabled in the
+account, at about USD 1 each month.
+
+The control over who can use a build key then moves from the root user to three custodians. This
+has a cost. If the fixed rules contain a mistake, we cannot repair them, and we must replace the
+key.
+
+Phase 1 must test the second measure. We know that KMS accepts access rules that nobody can
+change. We do not know whether the identity provider condition stops a root user who changes a
+signer role. If it does not, only the sign-in rules protect the build keys.
+
+After both measures, the root user can still close the account or stop the logs. The alerts make
+that visible, and the escrow copy protects the root keys.

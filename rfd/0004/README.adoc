@@ -1,0 +1,860 @@
+:showtitle:
+:toc: left
+:numbered:
+:icons: font
+:state: prediscussion
+:discussion: https://github.com/medea-dev/rfd/pull/5
+:labels: security, pki, organisation
+:revremark: State: {state} | {discussion}
+
+= RFD 4 Public Key Infrastructure
+Ronald Philipsen <Mail@rphilipsen.nl>
+
+Medea is an operating system for Kubernetes nodes. Users must be able to make sure that the
+system they boot, install and upgrade comes from the Medea project. This RFD proposes which
+keys we need for that, who controls them, and how we replace them when something goes wrong.
+
+The proposal in short:
+
+* We use separate trust anchors for booting, for release artifacts, and for TLS.
+  There is no single Medea root.
+* Five custodians control the root keys. Three of them must approve each signature, and no
+  two of them can work for the same employer.
+* The root keys and the build keys are in cloud HSMs (hardware that does not reveal its keys). The
+  custodians work remotely, and each of them approves with personal security keys. We recommend AWS.
+* Build systems can use only what they need. These are boot signing keys that we can replace, and
+  a disk policy key that we cannot easily replace.
+* Release artifacts use short-lived Sigstore certificates, so there is no release
+  signing key to steal.
+
+The decisions that we need from reviewers are in <<open-questions>>.
+
+== Background
+
+=== Why ownership of the keys matters
+
+Whoever holds the signing keys decides what users can boot and upgrade to. A
+governance document does not change that. If one company holds the keys, that
+company controls the project in practice.
+
+RFD 2 <<rfd2>> limits each corporation to 30% of
+the board. This RFD applies the same limit to the people who control the keys.
+
+=== Terms
+
+RFD 2 does not define these three terms, so this RFD uses them as follows:
+
+* The _security team_ is the team that the board makes responsible for the PKI.
+* The _preliminary board_ is the group that does the work of the board until RFD 2 is accepted.
+* A _maintainer_ is a person with write access to the repository that holds the release workflow.
+
+=== What we must sign
+
+[cols="2,3,3"]
+|===
+| What we sign | Who relies on the signature | What it protects
+
+| Boot images
+| The firmware of each machine, through Secure Boot
+| The machine starts only an operating system that Medea signed.
+
+| Disk unlock policy
+| The TPM, a security chip in the machine
+| The TPM releases the disk encryption key only to an operating system image that Medea
+  approved.
+
+| Kernel modules
+| The kernel
+| The kernel loads only modules from its own build.
+
+| Container images and release files
+| Users, Image Factory and Medea nodes
+| Each artifact is genuine and unchanged.
+
+| Custom installer images
+| Users of Image Factory
+| The image comes from our Image Factory service.
+|===
+
+Image Factory is the Medea service that builds custom images on demand.
+
+=== How Secure Boot trusts a key
+
+Secure Boot uses three levels of firmware keys. The Platform Key (PK) controls who
+can change the KEK. The Key Exchange Key (KEK) controls who can change the db and
+the dbx. The db lists what the firmware can boot, and the dbx lists what it must
+refuse.
+
+Each level must have its own key, and none of them can be the key that signs boot images. If one
+key fills every role, a leak also gives the attacker control over the firmware key lists. No
+higher key is then left to revoke it, and each user must enroll new keys by hand on each machine.
+
+=== How disk unlock trusts a key
+
+A node seals its disk key against the public half of the PCR key, which is the key that signs the
+disk unlock policy. Each boot image contains that public half. If a new image contains a different
+PCR key, the TPM does not release the disk key. The disk then opens only if it has a second key
+slot, such as a static key or a KMS key.
+
+The node does not re-seal the TPM slot by itself in that case. The user must remove the TPM slot
+from the machine configuration and add it again. The PCR key is therefore much harder to replace
+than a boot signing key. Phase 1 must test these recovery steps.
+
+== Goals and non-goals
+
+Goals:
+
+* No single person or employer can sign a release alone.
+* No person, employer or hosting provider can permanently stop the project from signing
+  releases.
+* We can replace any build key without physical access to user machines. A PCR key change and a
+  dbx update still need the second disk key slot, until nodes can re-seal the disk key.
+* Anyone can verify a Medea release with public tools and public information.
+* Users can still build and enroll their own keys instead of ours.
+
+Non-goals:
+
+* The certificate authorities inside a user's cluster. The command-line tool creates them,
+  and the user owns them.
+* Medea staff identity, single sign-on and VPN access.
+* Apple and Microsoft code signing for the command-line tool. Both need a legal entity, so a
+  later RFD must cover them.
+
+== Options considered
+
+=== Option A: one X.509 root for everything
+
+One offline root signs an intermediate certificate for each purpose. This is the
+traditional design and it is easy to draw. However, firmware, the TPM, Sigstore and
+browsers do not share a trust store. None of them follows our chain to a
+common root. This design also connects unrelated risks, because one root compromise
+affects everything.
+
+=== Option B: separate trust anchors under one governance process (recommended)
+
+Each consumer gets the trust anchor that it can verify. The same custodians
+and the same approval rules cover all of them. A signed list, the _trust manifest_,
+tells users which anchors are current. The cost is more documentation, because there
+are several anchors to explain.
+
+=== Option C: let one provider hold everything
+
+We keep every key in one cloud account, with no custodians and no copy elsewhere. This is the
+simplest option. However, one account owner can then sign in our name, and the provider can
+lock us out for good. A community project must not depend on one company in this way. Option B
+can also use a cloud provider, but it adds custodians and an escrow copy.
+
+== Proposal
+
+We propose option B. Each row in the diagram has its own trust anchor. A person who steals a key from
+one row cannot use it to sign in another row.
+
+.Who controls each key, and what it protects
+image::key-overview.svg["Five separate rows of keys. Boot: the PK controls the KEK, the KEK controls the db that lists the Boot CA, the Boot CA certifies the boot signing keys, and those sign boot images. Disk: the original PCR key is copied to AWS KMS, where it signs the disk unlock policy. Artifacts: the GitHub Actions identity signs release artifacts through Sigstore. Websites: a public CA issues TLS certificates. Manifest: the personal keys of the custodians sign the trust manifest.",width=960]
+
+=== Boot keys
+
+[cols="2,1,2,2,2"]
+|===
+| Key | Type | Location | Planned life | If it leaks
+
+| Platform Key (PK)
+| RSA 4096
+| Root HSM
+| 20 years, or until the post-quantum replacement
+| Users enroll new keys by hand.
+
+| Key Exchange Key (KEK)
+| RSA 4096
+| Root HSM
+| 20 years, or until the post-quantum replacement
+| We replace it with the PK.
+
+| Boot CA
+| RSA 4096
+| Root HSM
+| 20 years, or until the post-quantum replacement
+| We replace it with the KEK.
+
+| Boot signing keys
+| RSA 4096
+| KMS
+| 1 year
+| We issue a new one, then add the old one to the dbx.
+
+| PCR key
+| RSA 2048
+| KMS, with the original in the root HSM
+| No planned rotation
+| See <<pcr-key>>.
+
+| Test boot keys
+| Same as above
+| CI
+| Any
+| No effect on users.
+|===
+
+Firmware does not reliably reject an expired signing certificate. "Planned life" is therefore
+our own policy and not a technical limit. Only the dbx stops an old signing key. When we replace
+a boot signing key on schedule, we delete the old key in the KMS, so nobody can use it later. The
+images that it signed stay valid.
+
+The db contains the Boot CA and not the keys that sign images. This gives us three benefits:
+
+* We can replace a boot signing key every year, and users do not touch their
+  firmware.
+* The change does not affect disk unlock. By default, disk unlock also depends on PCR 7,
+  which records the Secure Boot key lists and the db entry that approved the image. That
+  entry is always the Boot CA.
+* We can issue separate signing keys for releases and for Image Factory. If one leaks, we
+  revoke only that one.
+
+The KMS creates each boot signing key. The custodians then use the Boot CA to sign its
+certificate in a root session. The published script contains the fingerprint of the public key.
+Before the session, the security team reads the public key from the KMS and makes sure that the
+fingerprint is the same.
+
+Firmware quality varies, so phase 1 must test this design on real servers. If the firmware of
+a server rejects images under the Boot CA, its db must list the signing certificates directly.
+Each key change then changes PCR 7, and disks with the default binding need their second key slot.
+
+==== Test keys and Microsoft certificates
+
+The test boot keys must never chain to the production Boot CA. CI must be able to
+test Secure Boot without access to a production key.
+
+Users can choose to include the Microsoft certificates. This option is off by default. Some
+network and graphics cards need those certificates to start. Because the 2011 certificates
+expired in 2026 <<ms-2011>>, our documentation must point to the 2023 versions.
+
+[[pcr-key]]
+=== The PCR key
+
+The PCR key is the most sensitive build key because we cannot replace it quietly.
+These rules apply:
+
+* All Medea boot images use the same PCR key, from releases and from Image Factory. If
+  the keys differ, a node that moves between the two sources cannot unlock its disk.
+* The custodians create the key in the root HSM and import a copy into the KMS <<kms-import>>. A key that is
+  created inside a KMS cannot leave it, and we then lose the ability to change providers.
+* The key is RSA 2048, because many TPMs do not support a larger RSA key.
+* Our documentation tells users to add a second disk key slot before they depend on
+  the TPM.
+* A leaked PCR key alone does not unlock a disk that uses the default PCR 7 binding.
+  The attacker also needs a boot image that the firmware accepts. Users who remove
+  PCR 7 lose that protection.
+
+Support for a planned PCR key change is work for the operating system team. The boot image must
+be able to carry two PCR signatures, and the node must re-seal its disk key. We recommend that
+this work starts before the first stable release, but it does not block that release. It is the
+only way to replace the PCR key without a second key slot, and the later change to post-quantum
+signatures depends on it. See <<post-quantum>>.
+
+[[software-requirements]]
+=== Software requirements
+
+The software must meet these requirements before we publish Secure Boot images.
+
+Image Factory:
+
+* It uses the `PK.auth`, `KEK.auth` and `db.auth` files that the custodians signed. It never
+  generates these files from a boot signing certificate, because that puts a yearly key into
+  every firmware role.
+* Its API offers the Boot CA certificate for manual enrollment, and not a boot signing
+  certificate.
+* It trusts the identity of our release workflow by default, and no other identity.
+
+Operating system:
+
+* The ISO contains the Boot CA certificate for manual enrollment, and not a boot signing
+  certificate.
+* Nodes can receive and apply a signed update of the PK, the KEK, the db and the dbx.
+
+A running node holds its disk key, so it can re-seal the TPM slot when it applies such an update.
+With that support, a dbx update no longer needs the second key slot. We recommend that this work
+starts together with the PCR key change in <<pcr-key>>. It does not block the first stable release.
+
+=== Kernel module key
+
+Each kernel build creates a new module key and discards it afterwards, so there is no key to
+protect. Because of this design, we must build every kernel module extension together with its
+kernel.
+
+=== Release artifacts
+
+We sign container images, disk images, checksums, SBOMs and build provenance with
+Sigstore. The release workflow proves its identity to Sigstore and receives a
+certificate that is valid for 10 minutes <<fulcio>>. Sigstore records each signature in a public
+log. There is no long-lived key to protect.
+
+Users verify the workflow identity, for example:
+
+----
+cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/medea-dev/<repo>/\.github/workflows/release\.yaml@refs/tags/v' \
+  ghcr.io/medea-dev/<image>:<tag>
+----
+
+The signature belongs to a reviewed workflow in a public repository, and not to a person. Anyone
+who controls our GitHub organization can change that workflow, so these controls are part of the
+PKI:
+
+* The release workflow runs only from protected tags, in a protected environment.
+* One maintainer starts a release and a different maintainer approves it.
+* Changes to the release workflow need approval from the security team.
+* The GitHub organization has at least three owners from different employers. Each
+  owner uses a hardware security key.
+
+This choice depends on GitHub and on the public Sigstore service. If we leave GitHub,
+the identity changes and users must update their verification rules. We accept
+this, because the trust manifest can announce the new identity.
+
+[[image-factory]]
+=== Image Factory
+
+We run Image Factory as a public service. That service is the most exposed part of the PKI,
+because it signs a new boot image when a user requests one. No person can approve each signature.
+These rules apply:
+
+* Image Factory has its own boot signing key. The release workflow uses a different one, and
+  each use of the release key needs human approval.
+* Image Factory can ask the KMS for signatures, but it cannot read, export or manage keys.
+* Image Factory accepts only base images and extensions that our release workflow signed.
+* Image Factory records each image that it signs. We compare these records with the KMS log.
+* Image Factory signs the installer images with its own ECDSA key. The trust manifest lists
+  that key, so we can replace it when necessary. The location of this key is not decided. See
+  <<open-questions>>.
+
+Separate signing keys do not separate disk access. Image Factory lets a user choose kernel
+arguments and an embedded machine configuration, and the signature covers them. All Medea
+images share the PCR key and the Boot CA, so the default TPM policy accepts every image that
+Image Factory signs. An attacker with physical access to a server can therefore request an
+image with their own configuration and start it on that server. The TPM policy does not stop
+that image from asking for the disk key.
+
+We do not know yet whether an attacker can read data this way, so phase 1 must find out. Until
+then, our documentation must not claim that TPM disk encryption protects against an attacker
+with physical access. Users who need that protection can run their own Image Factory with
+their own keys.
+
+We considered a separate CA for Image Factory, which gives its images a different PCR 7 value.
+We do not recommend it. Users who need extensions get their installer from Image Factory, so
+it does not protect them. It also locks disks when a node moves between the two sources.
+
+=== TLS certificates
+
+Public services use certificates from a public CA through ACME, with full automation.
+Manual renewal is not practical: the maximum lifetime falls to 100 days on
+15 March 2027 and to 47 days on 15 March 2029 <<sc081>>. DNS CAA records limit which CAs can
+issue for our domains.
+
+We do not propose an internal CA now, because we have no internal service that needs
+one. When one appears, its CA must be separate from all the anchors in this RFD.
+
+=== Trust manifest
+
+A public repository, `medea-dev/trust`, holds one file that lists:
+
+* the certificates and fingerprints of the PK, the KEK, the Boot CA and the PCR key
+* the active and revoked boot signing certificates
+* the GitHub workflow identities that can sign releases
+* the Image Factory key that signs installer images
+* the roles in the AWS account and their rules
+* the public keys of the custodians
+* a version number and an expiry date, so that users can detect an old copy
+
+The manifest is valid only with signatures from three custodians. Each custodian signs
+with a key on a personal security key, so no shared secret is necessary. Every new version must
+have three signatures from custodians that the previous version lists.
+
+The first version has no predecessor. Each custodian therefore publishes the fingerprint of
+their key in a place that they control, such as a personal website.
+
+We start with a plain file and SSH signatures. If software must consume the manifest
+automatically, we can move to The Update Framework (TUF) <<tuf>>, which standardizes the same
+threshold model.
+
+== Control of the keys
+
+=== Custodians
+
+* There are five custodians, and three must act together.
+* The board appoints and removes custodians by Decision Item. See <<custodians-board>>.
+* At most two custodians can be board members at the same time.
+* At most one custodian can work for any single employer. This follows from the 30%
+  limit in RFD 2, because two of five is 40%.
+* A custodian who changes employer tells the board within 7 days.
+* At most two custodians live in the same legal jurisdiction, if enough candidates exist. One
+  court then cannot order three approvals.
+
+Three of five means that the project survives the loss of any two custodians, and that
+no two custodians can act alone.
+
+[[custodians-board]]
+=== Custodians and the board
+
+The board decides what happens to the keys, and the custodians carry it out. We keep the two
+groups separate for two reasons:
+
+* A person or company that gains control of the board does not also gain the keys. Board
+  members hold at most two of the three approvals that a signature needs.
+* Board seats change with team elections. If the custodian role came with the seat, an
+  election can then force us to replace CloudHSM users and the escrow copy.
+
+These rules apply:
+
+* The appointment or removal of a custodian always needs a supermajority, as RFD 2 defines it.
+  The simple majority that RFD 2 allows for sensitive matters does not apply.
+* The board publishes each appointment and removal. It can withhold sensitive details, but not
+  the decision.
+* If an election gives the board a third custodian, the board replaces one of the three within
+  30 days.
+* Custodians act only on a published board decision or on a procedure in this RFD. In an
+  emergency, they can disable a key first and report to the board within 24 hours.
+* Custodians can refuse a request only if it does not match the published decision or the
+  script. They explain each refusal in public.
+
+The board cannot remove a custodian by technical means, because a change of CloudHSM users needs
+three approvals. If three custodians refuse a valid removal, the only remedy is to create new
+root keys, and users must enroll them by hand. We accept this risk, because the alternative is
+a board that can take the keys.
+
+==== Temporary exception
+
+A young project does not always have three trusted people outside the board. Until the first
+root session with production keys, more than two custodians can be board members. The limit for
+each employer still applies. That session must not start until the board meets the normal limit.
+Otherwise, nobody can later prove that a board majority did not export the keys.
+
+RFD 2 is still in discussion, so the preliminary board appoints the first custodians. It follows
+the rules in this section. The first board that RFD 2 creates approves or replaces each of them.
+
+=== Choice of cloud provider
+
+Medea is a decentralized project. Shared hardware needs a physical place, someone who looks
+after it, and travel. We therefore prefer a cloud HSM for all keys. We compared three
+providers in December 2026.
+
+[cols="2,3,3,3"]
+|===
+| Question | AWS | Google Cloud | Azure
+
+| Can several people be required for each signature?
+| Yes, in CloudHSM. The HSM itself requires 2 to 8 approvals <<chsm-quorum>>.
+| No. Privileged Access Manager can require up to 5 approvals for each level before someone gets
+  access, but this feature is in preview <<gcp-pam>>.
+| No. The first approver decides a Privileged Identity Management request <<az-pim>>.
+
+| Can a cloud administrator bypass that approval?
+| Not through AWS permissions. CloudHSM has its own users.
+| Yes. An administrator can change the access rules.
+| Yes. An administrator can change the access rules.
+
+| Can we import our own key?
+| Yes
+| Yes
+| Yes, if the key comes from a supported HSM <<az-byok>>
+
+| Does it log each signature by default?
+| Yes
+| No. We must turn on Data Access logs.
+| No. We must turn on logging.
+
+| Can GitHub Actions sign in without a stored password?
+| Yes
+| Yes
+| Yes
+
+| What does a dedicated HSM cost?
+| About USD 1.60 for each hour that it exists
+| About USD 3,500 each month <<gcp-price>>
+| An hourly fee for a permanent service
+|===
+
+*We recommend AWS.* It is the only one of the three with a documented way for an HSM to
+enforce three approvals for each signature. It also needs no new signing code.
+
+*Google Cloud is the second choice.* Its KMS supports the RSA keys that we need <<gcp-alg>>. However, we
+must write a signing module for Medea and Image Factory, and the approval rule depends on
+administrators who do not change it. Google also sells a dedicated HSM with its own approval
+keys <<gcp-sthsm>>, but those approvals cover the management of the HSM and not each signature.
+
+*Azure is the third choice.* It works with the existing code, but it has no documented way to
+require three approvals.
+
+=== Root keys: AWS CloudHSM
+
+The root keys are the PK, the KEK, the Boot CA and the original PCR key. They are in AWS
+CloudHSM, a dedicated HSM that only we can use. AWS documents that it cannot view our keys or
+use them <<chsm-faq>>.
+
+* Each custodian has two CloudHSM users: one that approves the use of keys, and one that manages
+  users. Each has its own approval key, on a separate personal security key.
+* Each of these users needs that same key for each sign-in, together with the password. CloudHSM
+  uses one key for approval and for sign-in <<chsm-mfa>>. A person who knows only the password
+  therefore cannot sign in, and cannot register a different approval key.
+* A password change for such a user removes its approval key. The custodian registers the key
+  again after the change.
+* Each signature and each key export needs approval from three custodians. CloudHSM has one
+  approval count for signatures and one for key management, which includes export. We set both to
+  three. The HSM enforces this rule, and a person who controls our AWS account cannot remove it.
+* A separate CloudHSM user owns the root keys. This user has no approval key. In CloudHSM, only
+  the owner can export or share a key, so a custodian who owns the keys is hard to replace. The
+  password of this user has 30 random characters in ten parts. Each custodian receives six of the
+  parts, encrypted for their session key and their backup key. Any three custodians together know
+  the full password. Any two custodians lack one part of three characters, and CloudHSM locks a
+  user after five wrong passwords. The session computer sees the full password at each sign-in.
+  The password alone allows only deletion, because use and export need three approvals.
+* Key deletion needs no approval in CloudHSM, so three custodians who together know the password of
+  the owner can delete the root keys. The HSM backups and the escrow copy protect us.
+* Changes to CloudHSM users and passwords also need three approvals. Otherwise, one
+  administrator can reset passwords and take over the custodian accounts.
+
+The custodians are also the administrators of the HSM. We do not give that role to a second group.
+Three administrators can probably reset the passwords of three custodians and take over their
+accounts. A second group is therefore a second way to reach the keys. These rules limit the risk of
+the combined role:
+
+* The custodians store the security key for user management separately, and never use it in a root
+  session. An approval token does not show its purpose. With one security key for both
+  roles, a person can hide a user change in a request to use a key.
+* Users change only in a separate session, after a published board decision.
+* Before we create the root keys, every custodian proves that their passwords and approval keys
+  still work. We publish the list of HSM users and compare it at the start of each session.
+
+We need the root keys only a few times each year. Between sessions, we delete the HSM and AWS
+keeps an encrypted backup. AWS does not charge for a cluster without an HSM. We must turn off
+the automatic expiry of these backups <<chsm-backup>>.
+
+=== Build keys: AWS KMS
+
+The boot signing keys and the PCR key must sign at any time, so a person cannot approve each
+signature there. They are in AWS KMS, a shared HSM service. KMS never releases a private key.
+
+* Only the release workflow and Image Factory can ask for signatures. Both sign in with
+  short-lived credentials, so there is no stored password.
+* The release signing key needs human approval in GitHub for each use.
+* AWS CloudTrail logs each signature <<kms-logs>>. Every month, we compare the log with the list of
+  published releases and with the Image Factory records.
+
+We do not use key files. Anyone who controls the build system can copy a file.
+
+The root user of the AWS account creates each new KMS key before the root session that certifies
+it. The access rules of a key are fixed at that moment, and nobody can change them later. Any
+custodian can disable a KMS key in an emergency, but only the root user can enable it again.
+
+=== AWS account
+
+The AWS account belongs to the project and not to a person. It contains only the PKI. No person
+has standing administrator access, and one person cannot use a build key. Three custodians are
+necessary to sign in as the root user of the account. The fixed access rules of the KMS keys are
+intended to stop even the root user from using a build key. <<aws-account>> describes the roles
+and their rules.
+
+[[escrow]]
+=== Escrow copy
+
+A single provider can close our account. We therefore keep an encrypted copy of the root keys
+outside AWS.
+
+. One custodian wipes a computer without a network connection, and creates an escrow key pair on it.
+. The custodian splits the private half into five shares. Any three shares can restore it.
+. The custodian restores the private half from three shares and makes sure that it is identical.
+. Each custodian receives one share, encrypted for their session key and their backup key.
+. Each custodian makes sure that both of their keys decrypt the share.
+. The custodians export a trial key and make sure that the private half can decrypt it.
+. The first custodian erases the private half and wipes the computer again.
+. Three custodians approve an export of the root keys, encrypted with the public half.
+. At least three custodians store the encrypted export in different places. The first custodian
+  is not one of them.
+
+The root keys never exist outside an HSM in readable form, unless we must use the escrow copy.
+The weak point is the computer in step 1. An attacker who reads it also needs the encrypted
+export, and the export needs three approvals. The same applies to the first custodian. Nobody can
+prove that this person erased the private half, so they must never receive an encrypted export.
+See <<known-limits>>. A separate runbook contains the commands.
+
+Each year, every custodian makes sure that they can still decrypt their share. We do not combine
+the shares for this test.
+
+If AWS blocks us, three custodians restore the keys and import them at another provider. For
+this reason, we must create the root keys as exportable. The three-approval rule controls the
+export. No other provider in our comparison enforces three approvals in the HSM. After a restore,
+the board must decide how the root keys stay under the control of three custodians.
+
+=== Root sessions
+
+A root session is a planned video call in which the custodians use the root keys. Nobody has to
+travel.
+
+. Publish the date, the purpose and the script one week before the session.
+. Start the call with at least three custodians and one witness who is not a custodian.
+. Create the HSM from the latest backup.
+. Compare the list of HSM users with the published list. If they differ, stop the session.
+. One custodian prepares each request. The HSM returns an approval token for it.
+. Each custodian makes sure that the request on the shared screen matches the script, then signs
+  the token on their own computer.
+. The HSM signs the certificate or the firmware key file. The custodians make sure that the result
+  is what they approved before the next request starts.
+. If the session created or changed keys, wait until a new backup exists and make sure that it
+  restores.
+. Delete the HSM.
+. Publish the recording, the results and the new trust manifest.
+
+An approval token covers one use of one key. It does not contain the data that the HSM signs. A
+person who controls the session computer can therefore use an approved token once for other data. The
+custodians detect this, because the token is then used up and the expected result is missing. For
+this reason, they follow each request on a shared screen and stop the session if a result is
+missing. They then treat the key in that request as leaked.
+
+An export is different, because the custodians can examine the result only after the key left the
+HSM. A person who controls the session computer during an approved export can encrypt the key for
+themselves. We therefore export root keys only for the KMS copy and the escrow copy. See
+<<open-questions>> for the protection of the session computer.
+
+Approval tokens expire after ten minutes by default <<chsm-quorum>>, so the custodians must be in
+the call at the same time. In an emergency, the one-week notice does not apply.
+
+We expect one session each year to renew the boot signing keys. We rehearse the full script
+with test keys before the first real session.
+
+== When something goes wrong
+
+[cols="2,3,2"]
+|===
+| Event | Response | Effect on users
+
+| A boot signing key leaks
+| Disable the key in the KMS. Hold a root session to certify a new key and to sign a dbx
+  update. Sign the supported releases again with the new key.
+| Users first upgrade to an image with the new signature, then apply the dbx update. The
+  update changes PCR 7, so disks with the default binding need their second key slot.
+
+| An attacker controls Image Factory
+| Disable its signing key and its access to the PCR key. Rebuild the service. Then follow the
+  steps for a leaked boot signing key.
+| All users follow the same steps as above. This includes users of release images, because
+  their firmware also accepts the images of the attacker.
+
+| A signed boot image has a Secure Boot bypass
+| Release a fixed image. Hold a root session to sign a dbx update with the hash of each
+  vulnerable image. If there are too many images, revoke the boot signing key instead.
+| The same as for a leaked boot signing key.
+
+| The KEK or the Boot CA leaks, or a root session result is missing
+| If a result is missing, treat the key in that request as leaked. Hold a root session to replace
+  the key with the key above it. A new Boot CA also needs new boot signing certificates, and a
+  dbx entry for the old Boot CA.
+| Users first upgrade, then apply the signed key list update. The update changes PCR 7, so disks
+  with the default binding need their second key slot. If the PK is affected, users enroll new
+  keys by hand.
+
+| The PCR key leaks
+| Publish an advisory. Release images with a new PCR key.
+| Each node needs its second key slot once.
+
+| The GitHub organization is compromised
+| Stop releases. Use the Sigstore log to find false signatures. Publish a new manifest.
+| Users reject the listed artifacts.
+
+| AWS blocks us or closes the account
+| Restore the root keys from the escrow copy. Certify new boot signing keys and import the PCR
+  key at another provider.
+| None for nodes that run. New releases stop until this is complete, and Google Cloud first needs
+  a new signing module.
+
+| A custodian leaves or loses a share
+| Appoint a replacement. Replace both of their CloudHSM users and their security keys in a separate
+  session, and publish a new manifest. Create a new escrow key, new shares and a new export. Each
+  holder destroys the old exports. We cannot prove that, so an old share stays sensitive.
+| None.
+
+| Three or more custodians are unavailable
+| The remaining custodians cannot sign, and the escrow copy does not help. Create all root keys
+  again.
+| Users enroll new keys by hand.
+
+| Three escrow shares and an encrypted export leak
+| Create all root keys again.
+| Users enroll new keys by hand.
+|===
+
+The order matters when we revoke a boot signing key. The dbx blocks every image that the old
+key signed. This includes the image that the node runs now and the image that it keeps for rollback.
+A node that applies the dbx update first does not start again.
+
+Until nodes can receive a dbx update, revocation is a manual step for each machine.
+
+The security team owns this RFD after it is accepted, and it owns the detailed procedures. We
+propose a response target of 24 hours to disable a build key.
+
+== Migration from Talos Linux
+
+Some users will move to Medea from Talos Linux. The two systems use different keys, so this affects
+every user with Secure Boot or TPM disk encryption:
+
+* The firmware refuses a Medea image until the user enrolls the Medea keys.
+* The TPM does not release the disk key to a Medea image.
+
+These users must add a second disk key slot before they migrate. A migration without this
+step can make the encrypted data inaccessible. The migration tooling must stop if it
+finds a disk that only the TPM can unlock.
+
+Other users change only their image verification rules, if they have any.
+
+== Cost
+
+[cols="3,2"]
+|===
+| Item | Estimate
+
+| AWS KMS, three keys
+| USD 3 each month, plus a small fee for each signature <<aws-price>>
+
+| AWS CloudHSM
+| Less than USD 100 for each root session, with two HSMs for one day at about USD 1.60 per hour
+
+| Three personal security keys for each of five custodians, 15 in total
+| About USD 870 once, at USD 58 for a YubiKey 5 NFC <<yubikey-price>>, without tax and shipping
+
+| Sigstore and ACME certificates
+| No charge
+
+| Custodian time
+| About three days for the rehearsal and the first session. After that, about one day each year
+  for the root session and the test of the escrow copy. A custodian change needs an extra session.
+|===
+
+Each custodian has these security keys:
+
+* a session key, which approves the use of root keys, signs the trust manifest and decrypts the
+  escrow share
+* an admin key, which approves only changes to HSM users
+* a backup key, which decrypts the escrow share if the session key is lost
+
+The CloudHSM price of USD 1.60 applies to the N. Virginia region. The price varies by region, so
+we must calculate it again for our region. Frankfurt costs USD 1.92 per hour, for example. The
+second HSM exists only to make sure that the new backup restores. A CloudHSM that runs all year
+costs about USD 14,000, so it matters that we delete it after each session.
+
+== Rollout
+
+. *Prove the design.* Use test keys on virtual machines and on at least three server
+  vendors. Make sure that Medea boots under the Boot CA and that an
+  encrypted disk still unlocks after a signing key change. Try a dbx update and a PCR key
+  change. Test the disk access risk in <<image-factory>>. Make the
+  <<software-requirements,software changes>>. Test three-person approval in CloudHSM with
+  RSA 4096 keys, the replacement of a custodian, a KMS import of the PCR key, and an escrow
+  restore. Make sure that a password alone cannot replace an approval key. Test whether the fixed
+  KMS access rules stop a root user who changes a signer role. Import the restored PCR key at
+  Google Cloud. Test a boot image with two Secure Boot signatures. Write the tool that
+  prepares certificates and firmware key files for a signature by the HSM.
+. *Sign artifacts.* Set up the GitHub controls and Sigstore signatures. This phase needs no
+  root session, so early preview releases can use it.
+. *Appoint custodians.* The board votes on five names. Create the AWS account and rehearse a root
+  session and an escrow restore.
+. *Hold the first root session.* Create the production keys and publish the trust manifest.
+. *Release with Secure Boot.* Publish signed boot images, the verification guide and the
+  migration guide.
+
+Preview releases before phase 5 must not offer Secure Boot images with production names.
+Otherwise, users enroll keys that we intend to discard.
+
+[[known-limits]]
+== Known limits
+
+* Any three custodians who work together control the root keys completely. They can sign, export the
+  keys and replace the other two custodians. No technical rule prevents this. The protection is the
+  choice of custodians: different employers, and at most two board members.
+* The custodian who creates the escrow key can keep a copy of its private half. With one encrypted
+  export, that person holds the root keys alone. This conflicts with our first goal. See
+  <<open-questions>>.
+* Former custodians keep their old escrow shares, and the employer limit does not apply to them.
+  Three old shares of one escrow key, with the export for that key, give the root keys.
+* The person who operates Image Factory can sign boot images and disk unlock policies alone. The
+  firmware accepts these images in the same way as release images.
+* If we lose AWS, we also lose the HSM that enforces three approvals.
+* One owner of the GitHub organization can change the release workflow, and can then use the
+  release signing key alone. This conflicts with our first goal. See <<open-questions>>.
+* Three custodians can sign in as the AWS root user. AWS does not enforce that number, because it
+  depends on a split password and on our procedure. The root user can close the account or stop
+  the logs. If the test in phase 1 fails, the root user can also use the build keys. The alerts
+  make these actions visible, but they do not prevent them.
+* GitHub, and AWS through KMS, can technically sign in our name. The Sigstore log makes false
+  artifact signatures visible, but boot image signatures have no public log. The root keys do not
+  have this limit, because AWS cannot use keys in CloudHSM.
+* A quorum protects the keys, but not the source code. If reviewers approve malicious code,
+  our systems sign it. Reproducible builds and review rules need their own RFD.
+* RSA and elliptic curve keys do not resist a large quantum computer. <<post-quantum>> contains
+  the plan, but it depends on firmware, TPMs and providers that are not ready.
+* Enrollment of our PK gives Medea control over the firmware key lists on that machine. Users
+  who do not want this can enroll their own PK and add only our Boot CA to the db.
+
+[[open-questions]]
+== Open questions
+
+. Can anonymous users of the public Image Factory choose kernel arguments and machine configuration
+  for Secure Boot images? A limit reduces the risk in <<image-factory>>, but it also makes the
+  service less flexible.
+. Do we accept AWS as the provider? We recommend it because its HSM can enforce three approvals
+  for each signature. Google Cloud is the second choice.
+. Which legal entity owns the domains and the AWS account? The same question applies to the email
+  address of the AWS root user, because that mailbox can reset the root password.
+. Do we accept the escrow copy? It protects us from the loss of our AWS account, but it creates
+  a second way to reach the root keys. We recommend it. However, one custodian creates the escrow
+  key alone and can keep a copy. We must decide if we accept that, or if we design an export that
+  needs no single creator.
+. Who are the first custodians? The preliminary board appoints them. We need at least three
+  people outside the board before the first root session with production keys.
+. How do we protect the session computer? A person who controls it during a root session can misuse
+  an approved request, and can copy a root key during an approved export. We must decide who builds
+  it, from which image, and who can sign in.
+. Does the sign-in rule fully protect the approval keys? Each custodian user needs the security
+  key for each sign-in. Without that rule, the AWS documentation does not rule out that a password
+  alone can replace an approval key. Phase 1 must make sure that the rule closes this gap. If it
+  does not, the passwords protect the root keys and the security keys do not.
+. How do we limit the owners of the GitHub organization? One owner can change the release workflow
+  and then sign a release alone. The roles in <<aws-account>> close this gap in AWS, but not in
+  GitHub. We need rules for GitHub owners, or we must change the first goal.
+. Do we accept the targets in <<post-quantum>>? They do not block the first stable release, but
+  the operating system team must plan the support for a PCR key change.
+. Where does Image Factory run, who operates it, and where is its installer signing key? The
+  operator can use the Image Factory boot signing key and the PCR key.
+. Do we put the PKI account under an AWS Organization and delete its root password and security
+  keys? The policies of the organization then bind the root user of the PKI account. The risk
+  moves to the management account, which holds no keys. See <<root-user>>.
+
+include::aws-account.adoc[]
+
+include::post-quantum.adoc[]
+
+[bibliography]
+== References
+
+- [[[rfd2]]] Medea. https://github.com/medea-dev/rfd/pull/2[RFD 2: Governance Structure].
+- [[[fulcio]]] Sigstore. https://docs.sigstore.dev/certificate_authority/overview/[Fulcio certificate authority].
+- [[[kms-import]]] AWS. https://docs.aws.amazon.com/kms/latest/developerguide/importing-keys-conceptual.html[Create a KMS key with imported key material].
+- [[[kms-logs]]] AWS. https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html[Logging AWS KMS API calls].
+- [[[chsm-quorum]]] AWS. https://docs.aws.amazon.com/cloudhsm/latest/userguide/key-quorum-auth-chsm-cli.html[CloudHSM quorum authentication for key usage].
+- [[[chsm-mfa]]] AWS. https://docs.aws.amazon.com/cloudhsm/latest/userguide/quorum-mfa-cloudhsm-cli.html[CloudHSM quorum authentication and MFA].
+- [[[chsm-faq]]] AWS. https://aws.amazon.com/cloudhsm/faqs/[CloudHSM FAQ].
+- [[[chsm-backup]]] AWS. https://docs.aws.amazon.com/cloudhsm/latest/userguide/manage-backup-retention.html[CloudHSM backup retention].
+- [[[aws-price]]] AWS. https://aws.amazon.com/kms/pricing/[KMS pricing].
+- [[[yubikey-price]]] Yubico. https://www.yubico.com/product/yubikey-5-nfc/[YubiKey 5 NFC], price in December 2026.
+- [[[gcp-alg]]] Google. https://docs.cloud.google.com/kms/docs/algorithms[Cloud KMS algorithms].
+- [[[gcp-pam]]] Google. https://docs.cloud.google.com/iam/docs/pam-overview[Privileged Access Manager].
+- [[[gcp-sthsm]]] Google. https://docs.cloud.google.com/kms/docs/single-tenant-hsm[Single-tenant Cloud HSM].
+- [[[gcp-price]]] Google. https://cloud.google.com/kms/pricing[Cloud KMS pricing].
+- [[[az-byok]]] Microsoft. https://learn.microsoft.com/en-us/azure/key-vault/keys/hsm-protected-keys-byok[Import HSM-protected keys to Key Vault].
+- [[[az-pim]]] Microsoft. https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-resource-roles-approval-workflow[Privileged Identity Management approval].
+- [[[sc081]]] CA/Browser Forum. https://cabforum.org/2025/04/11/ballot-sc081v3-introduce-schedule-of-reducing-validity-and-data-reuse-periods/[Ballot SC-081v3]. The dates are in https://github.com/cabforum/servercert/pull/553[the change to the Baseline Requirements].
+- [[[ms-2011]]] Microsoft. https://support.microsoft.com/help/5062710[Windows Secure Boot certificate expiration and CA updates].
+- [[[uefi-pqc]]] UEFI Forum. https://uefi.org/sites/default/files/resources/UEFI_PQC_Update_Whitepaper_Final.pdf[UEFI PQC Update whitepaper].
+- [[[nist-8547]]] NIST. https://csrc.nist.gov/pubs/ir/8547/final[IR 8547: Transition to Post-Quantum Cryptography Standards], October 2026.
+- [[[kms-mldsa]]] AWS. https://docs.aws.amazon.com/kms/latest/developerguide/pqkeys.html#mldsa[ML-DSA keys in AWS KMS].
+- [[[chsm-issues]]] AWS. https://docs.aws.amazon.com/cloudhsm/latest/userguide/ki-all.html[CloudHSM known issues].
+- [[[systemd-measure]]] systemd. https://www.freedesktop.org/software/systemd/man/261/systemd-measure.html[systemd-measure manual, version 261].
+- [[[yubico-pqc]]] Yubico. https://www.yubico.com/pqc-beta-program[PQC beta program].
+- [[[tuf]]] The Update Framework. https://theupdateframework.io/docs/metadata/[Roles and metadata].

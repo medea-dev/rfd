@@ -1,0 +1,68 @@
+// Appendix of RFD 4. README.adoc includes this file and holds the references.
+[appendix]
+[[post-quantum]]
+== Post-quantum signatures
+
+All keys in this RFD use RSA or elliptic curves. A large quantum computer can calculate such a
+private key from its public key. NIST plans to deprecate these signatures after 2030 and to
+disallow them after 2035 <<nist-8547>>. Our root keys have a planned life of 20 years, and the PCR
+key has no planned replacement. We therefore need a plan now, and not only a yearly review.
+
+=== The risk
+
+* Nothing is at risk until such a computer exists. An attacker cannot record a signature now and
+  break it later.
+* On that day, the attacker calculates each private key from a public certificate. The dbx
+  revokes keys and not algorithms, so revocation does not help.
+* The change to new algorithms must therefore be complete before that day. Firmware vendors and
+  users need years for it.
+* The design in this RFD helps. The PK can sign a new PK, so firmware that supports a
+  post-quantum algorithm can receive new keys without manual enrollment. The change alters PCR 7,
+  so the second disk key slot is necessary once.
+* The change is complete only when the firmware no longer trusts the RSA keys. Until then, an
+  attacker with a quantum computer can still use them.
+
+The escrow copy is the one case where an attacker can record now and decrypt later. Today it
+contains only RSA keys, which that attacker can calculate anyway. When the root keys become
+post-quantum keys, the escrow copy must use post-quantum encryption from the first export.
+
+=== What we wait for
+
+We cannot build a post-quantum design in December 2026:
+
+* Firmware: the UEFI Forum described post-quantum Secure Boot in 2026 <<uefi-pqc>>, but most
+  existing servers cannot verify such a signature.
+* TPM: the tool that signs the disk unlock policy documents only RSA keys <<systemd-measure>>. The
+  TPMs in existing servers do not verify post-quantum signatures. Some machines will possibly
+  never support a post-quantum PCR key.
+* AWS KMS can create ML-DSA keys <<kms-mldsa>>, but its list of key types for import does not
+  include them <<kms-import>>. Our rule that the PCR key starts in the root HSM does not work for
+  such a key.
+* AWS CloudHSM supports ML-DSA in its newest client software <<chsm-issues>>. We do not know if the
+  three-approval rule and the key export work for these keys.
+* Security keys: Yubico tests post-quantum signatures on new hardware <<yubico-pqc>>. The
+  custodians will probably need new security keys.
+* Sigstore does not yet offer post-quantum signatures in its public service.
+
+=== Plan
+
+At each yearly root session, the security team examines these three conditions:
+
+* The three server vendors from phase 1 support post-quantum Secure Boot.
+* CloudHSM enforces three approvals for a post-quantum key.
+* The operating system can sign and verify a disk unlock policy with a post-quantum key.
+
+When the first two are true, we create post-quantum boot keys and sign each boot image with both
+algorithms. When the third is true, we add a post-quantum PCR key. We propose these targets:
+
+* by 2030, each boot image has an RSA signature and a post-quantum signature
+* before 2035, supported firmware trusts only the post-quantum keys
+
+These rules apply to the change:
+
+* A boot image must be able to carry two Secure Boot signatures. Phase 1 tests that existing
+  firmware still accepts such an image.
+* The root keys, the escrow copy, the approval keys and the manifest keys change in the same root
+  session. If one of them stays on RSA or elliptic curves, it is the weakest part.
+* Nothing in this appendix blocks the first stable release. That release uses RSA keys.
+* A later RFD describes the new keys. It also decides how a post-quantum PCR key can leave AWS.
