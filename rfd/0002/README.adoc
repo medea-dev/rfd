@@ -176,7 +176,7 @@ the board will require a supermajority of votes to pass a DI, with a simple
 majority resulting in a <<#split-vote|split vote>>.
 
 This document defines the two kinds of majority as such:
-* That a "supermajority" of votes is defined as being **more than 70% in
+* That a "supermajority" of votes is defined as being **70% or more in
   agreement**.
 * That a "simple majority" of votes is defined as being **more than 50% in
   agreement**.
