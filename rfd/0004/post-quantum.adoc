@@ -44,16 +44,102 @@ We cannot build a post-quantum design in December 2026:
   custodians will probably need new security keys.
 * Sigstore does not yet offer post-quantum signatures in its public service.
 
+[[local-unlock-policy]]
+=== Disk unlock without a signature in the TPM
+
+A post-quantum PCR key is not the only solution for disk unlock. The TPM can also compare the boot
+image with a list that the node stores in the TPM. The TPM then verifies no signature, so the
+algorithms that it supports do not matter.
+
+We propose this design:
+
+* The node seals its disk key against an NV index, which is a small storage area in the TPM. The
+  TPM command for this is `PolicyAuthorizeNV`. It needs a TPM that implements TPM 2.0 revision
+  1.38 or newer <<systemd-pcrlock>>.
+* The NV index holds the PCR values of each boot image that the node accepts.
+* Before an upgrade, the running node verifies the signature of the new boot image in software.
+  It then calculates the PCR values of that image and adds them to the NV index.
+* After a successful upgrade, the node removes the values of the images that it no longer keeps.
+* The design uses no PCR key and no separate signed list. Disk unlock depends on the keys that
+  sign boot images, and we can replace those keys.
+
+The design has these advantages:
+
+* Software verifies the signature, so a post-quantum signature works with the TPMs in existing
+  servers.
+* A change of signing keys needs no second disk key slot, because the TPM holds no public key.
+* The release workflow and Image Factory need no access to a PCR key. Each node calculates the
+  PCR values itself, so an image from Image Factory needs no special rule.
+* A node accepts only the images that it approved. An old image with a known fault no longer
+  unlocks the disk.
+* The node can add a new PCR 7 value in the same way before it applies a dbx update.
+
+We expect two more advantages, but phase 1 of the <<rollout,rollout>> must test them:
+
+* A person who steals a machine and a signing key cannot unlock the disk. Only a node that
+  runs an accepted image can write to the NV index. This depends on the write protection of the
+  NV index, which we did not design yet.
+* The risk in <<image-factory>> decreases. This is true only if the PCR values cover the kernel
+  arguments and the embedded machine configuration.
+
+The design has these limits:
+
+* Trust moves, and it does not disappear. A node accepts each image that has a valid signature
+  and that its operator installs.
+* A node can approve only an image that it receives before the restart.
+* A machine with a TPM older than revision 1.38 cannot use the design.
+* It is new security software. The node must manage the NV index, protect write access to it,
+  continue after an interrupted upgrade, and move existing disks to the new design.
+* It does not protect the full boot chain. The firmware verifies boot images with RSA keys until
+  the boot keys change.
+
+Phase 1 tests `PolicyAuthorizeNV` on the three server vendors and on the virtual TPMs of the cloud
+providers.
+
+==== What the operator must do
+
+A node that starts from its own disk needs no new action. The upgrade writes the new values, and
+a signing key change no longer needs the second disk key slot. These cases need action:
+
+* Network boot: the operator must tell each node which image comes next, before the restart.
+  Otherwise, the node needs its second key slot.
+* Recovery from installation media: the node did not approve that image, so the operator needs
+  the second key slot.
+* A TPM older than revision 1.38: the machine keeps the signed disk unlock policy.
+* A fault during an upgrade: if the node writes wrong values, the TPM does not release the disk
+  key. A server has no person at the console, so the second key slot must work without one.
+
+We therefore set two conditions for the design:
+
+* The second disk key slot stays a firm recommendation in our documentation.
+* The signed disk unlock policy stays available for network boot and for older TPMs. These
+  machines keep the RSA PCR key, so their disk unlock does not resist a quantum computer.
+
 === Plan
 
 At each yearly root session, the security team examines these three conditions:
 
 * The three server vendors from phase 1 support post-quantum Secure Boot.
 * CloudHSM enforces three approvals for a post-quantum key.
-* The operating system can sign and verify a disk unlock policy with a post-quantum key.
+* The operating system can unlock a disk without an RSA signature in the TPM. It uses the design
+  in <<local-unlock-policy>> or a post-quantum PCR key.
 
-When the first two are true, we create post-quantum boot keys and sign each boot image with both
-algorithms. When the third is true, we add a post-quantum PCR key. We propose these targets:
+When the second condition is true, we create post-quantum boot keys and sign each boot image with
+both algorithms. Firmware can use the new signature only when the first condition is also true.
+
+Disk unlock does not have to wait for the first two conditions. It changes in two steps:
+
+. Nodes move to the design in <<local-unlock-policy>>. This step needs only the third condition.
+  Nodes still verify an RSA signature on each new boot image, so disk unlock does not resist a
+  quantum computer yet.
+. Nodes also require a post-quantum signature on each new boot image. This step needs the
+  post-quantum boot keys, so it needs the second condition. It does not need new firmware, because
+  the operating system verifies this signature.
+
+If the tests in phase 1 succeed, we prefer the design in <<local-unlock-policy>>, because it works
+with existing TPMs. If they fail, we wait for a post-quantum PCR key.
+
+We propose these targets:
 
 * by 2030, each boot image has an RSA signature and a post-quantum signature
 * before 2035, supported firmware trusts only the post-quantum keys
@@ -64,5 +150,7 @@ These rules apply to the change:
   firmware still accepts such an image.
 * The root keys, the escrow copy, the approval keys and the manifest keys change in the same root
   session. If one of them stays on RSA or elliptic curves, it is the weakest part.
-* Nothing in this appendix blocks the first stable release. That release uses RSA keys.
-* A later RFD describes the new keys. It also decides how a post-quantum PCR key can leave AWS.
+* Nothing in this appendix blocks the first stable release. That release uses RSA keys and the
+  signed disk unlock policy.
+* A later RFD describes the new keys and the disk unlock design. If it selects a post-quantum PCR
+  key, it also decides how that key can leave AWS.
