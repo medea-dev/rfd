@@ -1,0 +1,85 @@
+// Appendix of RFD 4. README.adoc includes this file.
+[appendix]
+[[image-factory]]
+== Image Factory
+
+Image Factory builds and signs a custom boot image when a user requests one. We run it as a
+public service, and users can also run their own. This appendix describes both, the risk for
+disk access, and the requirements for the software.
+
+=== The service that we run
+
+Our service is the most exposed part of the PKI, because it signs a new boot image when a user
+requests one. No person can approve each signature. These rules apply:
+
+* Image Factory has its own boot signing key. The release workflow uses a different one, and
+  each use of the release key needs human approval.
+* Image Factory can ask the KMS for signatures, but it cannot read, export or manage keys.
+* Image Factory accepts only base images and extensions that our release workflow signed.
+* Image Factory records each image that it signs. We compare these records with the KMS log.
+* Image Factory signs the installer images with its own ECDSA key. The trust manifest lists
+  that key, so we can replace it when necessary. We did not decide the location of this key yet. See
+  <<open-questions>>.
+
+[[image-factory-self-hosted]]
+=== A self-hosted Image Factory
+
+The rules above describe the service that we run. Users can also run their own Image Factory, and
+that must stay easy. Image Factory can therefore read its signing keys from local files. The KMS
+is a configuration choice of our service. A self-hosted Image Factory does not need AWS or any
+other cloud provider.
+
+A self-hosted Image Factory cannot use our keys. Its operator creates their own Secure Boot keys
+and their own PCR key, signs with them, and enrolls them on their machines. A machine that trusts
+only the Medea keys does not start these images, and these images cannot unlock a disk that was
+sealed with the Medea PCR key.
+
+[[image-factory-risk]]
+=== Disk access risk
+
+Separate signing keys do not separate disk access. Image Factory lets a user choose kernel
+arguments and an embedded machine configuration, and the signature covers them. All Medea
+images share the PCR key and the Boot CA, so the default TPM policy accepts every image that
+Image Factory signs. An attacker with physical access to a server can therefore request an
+image with their own configuration and start it on that server. The TPM policy does not stop
+that image from asking for the disk key.
+
+We do not know yet whether an attacker can read data this way, so phase 1 must find out. Until
+then, our documentation must not claim that TPM disk encryption protects against an attacker
+with physical access. Users who need that protection can run their own Image Factory with
+their own keys.
+
+We considered a separate CA for Image Factory, which gives its images a different PCR 7 value.
+We do not recommend it. Users who need extensions get their installer from Image Factory, so
+it does not protect them. It also locks disks when a node moves between the two sources.
+
+[[image-factory-requirements]]
+=== Software requirements
+
+Image Factory must meet these requirements before we publish Secure Boot images. Some apply to
+every Image Factory, and some apply only to the service that we run.
+
+==== Every Image Factory
+
+These requirements apply to our service and to an Image Factory that a user runs themselves.
+
+* It can sign with keys from local files, so that a user can run it with their own keys and
+  without a cloud provider.
+* It accepts `PK.auth`, `KEK.auth` and `db.auth` files and a CA certificate from its operator.
+  If the operator supplies them, it uses them and generates nothing.
+* If the operator supplies no files, it generates them from its signing certificate. A
+  self-hosted Image Factory therefore works with only a signing key and a PCR key.
+* Its documentation warns operators about that default. One key then fills every firmware role. If it
+  leaks, the attacker also controls the firmware key lists, and the operator must enroll new keys by
+  hand on each machine. The documentation recommends separate PK and KEK keys.
+* It trusts the identity of our release workflow by default, and no other identity.
+
+==== Our service
+
+These requirements apply only to the Image Factory that we run.
+
+* It uses the `PK.auth`, `KEK.auth` and `db.auth` files that the custodians signed. It never
+  generates these files from a boot signing certificate, because that puts a yearly key into
+  every firmware role.
+* Its API offers the Boot CA certificate for manual enrollment, and not a boot signing
+  certificate.

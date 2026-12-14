@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 262" width="960" height="262" role="img" aria-labelledby="t" font-family="Helvetica, Arial, sans-serif">
+<title id="t">Two upgrades replace both images on the disk before the dbx update</title>
+<style>
+@media (prefers-color-scheme: dark) {
+  .bg { fill: #0d1117 }
+  .t { fill: #f0f6fc }
+  .t2 { fill: #c9d1d9 }
+  .af { fill: #9da7b3 }
+  .as { stroke: #9da7b3 }
+  .sep { stroke: #30363d }
+  .r { fill: #4a2a12; stroke: #f0a35e }
+  .b { fill: #14305c; stroke: #79b0ff }
+  .c { stroke: #6e7681 }
+  .g { fill: #173a22; stroke: #6fcf82 }
+}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444" class="af"/></marker></defs>
+<rect width="960" height="262" fill="#fff" class="bg"/>
+<text x="10" y="90" font-size="14" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="start">Running image</text>
+<text x="10" y="166" font-size="14" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="start">Rollback image</text>
+<text x="265" y="28" font-size="16" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Start</text>
+<rect x="150" y="58" width="230" height="52" rx="6" fill="#fde8d7" class="r" stroke="#b45309" stroke-width="1.5"/>
+<text x="265.0" y="89.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">old signature</text>
+<rect x="150" y="134" width="230" height="52" rx="6" fill="#fde8d7" class="r" stroke="#b45309" stroke-width="1.5"/>
+<text x="265.0" y="165.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">old signature</text>
+<text x="265" y="222" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">The node refuses the dbx update.</text>
+<polyline points="380,122 426,122" fill="none" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="541" y="28" font-size="16" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">After upgrade 1</text>
+<rect x="426" y="58" width="230" height="52" rx="6" fill="#e7f5e9" class="g" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="541.0" y="89.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">new signature</text>
+<rect x="426" y="134" width="230" height="52" rx="6" fill="#fde8d7" class="r" stroke="#b45309" stroke-width="1.5"/>
+<text x="541.0" y="165.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">old signature</text>
+<text x="541" y="222" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">The node refuses the dbx update.</text>
+<polyline points="656,122 702,122" fill="none" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="817" y="28" font-size="16" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">After upgrade 2</text>
+<rect x="702" y="58" width="230" height="52" rx="6" fill="#e7f5e9" class="g" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="817.0" y="89.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">new signature</text>
+<rect x="702" y="134" width="230" height="52" rx="6" fill="#e7f5e9" class="g" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="817.0" y="165.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">new signature</text>
+<text x="817" y="222" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">The node accepts the dbx update.</text>
+</svg>

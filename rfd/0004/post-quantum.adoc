@@ -79,7 +79,7 @@ We expect two more advantages, but phase 1 of the <<rollout,rollout>> must test 
 * A person who steals a machine and a signing key cannot unlock the disk. Only a node that
   runs an accepted image can write to the NV index. This depends on the write protection of the
   NV index, which we did not design yet.
-* The risk in <<image-factory>> decreases. This is true only if the PCR values cover the kernel
+* The risk in <<image-factory-risk>> decreases. This is true only if the PCR values cover the kernel
   arguments and the embedded machine configuration.
 
 The design has these limits:

@@ -1,111 +1,381 @@
 // Appendix of RFD 4. README.adoc includes this file.
 [appendix]
 [[aws-account]]
-== Roles in the AWS account
+== Accounts and roles in AWS
 
-The AWS account belongs to the project and not to a person. It contains only the PKI. No person
-has standing administrator access. All access goes through these IAM roles:
+The project has one AWS Organization, which is a group of accounts with shared rules. Two of its
+accounts matter for the PKI. Both belong to the project and not to a person:
+
+* The _PKI account_ contains the KMS keys and the HSM, and nothing else. Nobody can sign in as its root
+  user, because that user has no password and no security key.
+* The _management account_ contains the organization, its rules and the sign-in service for people
+  (IAM Identity Center). It contains no keys of the PKI. We do not use its root user after the first
+  setup. See <<root-user>>.
+
+.Who can reach the accounts
+image::aws-accounts.svg["Two AWS accounts. The management account contains the main system, the repair system and IAM Identity Center. The PKI account contains the roles and limits, CloudHSM with the root keys, and KMS with the build keys. With three approvals, the custodians use the main system, which changes the roles and limits in the PKI account. With three approvals, they also use the repair system. The main system and the repair system change each other. Custodians sign in through IAM Identity Center and reach CloudHSM with the ceremony role for 24 hours or less. The release workflow and Image Factory ask KMS for signatures, each with its own role.",width=960]
+
+Three ideas protect the accounts:
+
+* No person has standing administrator access.
+* Three custodians approve each access and each change in the AWS console. See <<approvals>>.
+* Nobody can change the access rules of a KMS key. See <<key-rules>>.
+
+=== Roles
+
+Each custodian has a personal user in IAM Identity Center and signs in with their own security key. A
+role has only the rights in this table:
 
 [cols="2,3,4"]
 |===
 | Role | Who can use it | What it can do
 
 | `release-signer`
-| Only the release workflow, from the protected GitHub environment
-| Ask the KMS for signatures with the release boot signing key and the PCR key. Nothing else.
+| The release workflow. The GitHub token must name the workflow file, a protected tag and the protected
+  environment.
+| Ask the KMS for signatures with the release boot signing key and the PCR key.
 
 | `factory-signer`
-| Only the Image Factory service
-| Ask the KMS for signatures with its own keys and the PCR key. Nothing else.
+| The Image Factory service
+| Ask the KMS for signatures with its own keys and the PCR key.
 
-| `session-operator`
-| Custodians, with a security key, for at most 12 hours
-| Create and delete the HSM and the session computer. It cannot delete backups, it cannot use or
-  change KMS keys, and it cannot change roles.
+| `ceremony`
+| Named custodians, for a planned period of 24 hours or less
+| Create and delete the CloudHSM cluster, its HSMs and the session computer. Change the expiry of HSM
+  backups. Create, import, enable and delete KMS keys, and cancel a deletion. It cannot sign with a KMS
+  key.
 
 | `emergency-stop`
-| Custodians, with a security key
-| Disable a KMS key. It cannot enable, use or change a key.
+| Each custodian, at any time
+| Disable a KMS key. It cannot enable the key again.
 
 | `auditor`
-| The security team
-| Read the logs and the configuration. It cannot change anything.
+| The security team and each custodian, at any time
+| Read the logs and the configuration of both accounts, the Terraform state and the stored plans.
 
-| Root user
-| Three custodians together. See <<root-user>>.
-| Everything that the access rules of a KMS key do not refuse. Only this user can create, enable
-  or delete a KMS key, change a role or delete a backup.
+| `approver`
+| Each custodian, at any time
+| Start a runbook, and approve or deny it. Add a copy of the Terraform code to the code storage. It
+  cannot change a runbook, start a build job directly, or overwrite or delete a file.
+
+| `access`
+| The access runbook
+| Set the end time of `ceremony`, and assign or remove that role in the PKI account.
+
+| `plan`
+| The plan job
+| Read the configuration of both accounts and the Terraform state. Add a file to the plan storage. It
+  cannot overwrite or delete a file.
+
+| `apply`
+| The apply job of the main system
+| Change the roles, the SCP, the permission sets, the users of the custodians, the network of the PKI
+  account and the repair system. It cannot use a KMS key or change the main system.
+
+| `repair`
+| The apply job of the repair system
+| Change the main system.
+
+| `config-reader`
+| A workflow in the Terraform repository
+| Read the configuration of both accounts.
 |===
 
-These rules make the roles effective:
+[[approvals]]
+=== Approval in the AWS console
 
-* The access rules of each KMS key allow signatures only from the signer roles that need the key.
-  They refuse every other role, which includes `session-operator`. Nobody can change these rules.
-* The `release-signer` role accepts a GitHub token only if it names the release workflow file, a
-  protected tag and the protected environment.
-* No role can create or change a role, so only the root user can add access.
-* Each sign-in of the root user sends an alert to a public channel. Each use of `session-operator`
-  or `emergency-stop` does the same.
-* Each change to a role, to a KMS key or to the log configuration also sends an alert. The logs go
-  to storage that nobody can change or delete for one year.
-* The trust manifest lists the roles and their rules, so that anyone can compare them.
+Custodians approve in the console of AWS Systems Manager. A _runbook_ is a fixed list of steps that this
+service does. In the runbooks for access and for changes, the first step waits for approval from three of
+the five custodians <<ssm-approve>>. AWS enforces that number, so we do not write our own approval
+software. There are two such runbooks for normal work. The _access runbook_ gives custodians the
+`ceremony` role. The _change runbook_ applies a change to the accounts. A third one, the _plan runbook_,
+needs no approval, because it only calculates a plan. See <<changes>>.
 
-With these roles, one person cannot use a build key in AWS. One custodian can disable a build
-key, and that stops releases until the root user enables the key again. The `session-operator`
-role cannot delete the CloudHSM backups, and AWS keeps a deleted backup for seven days. It cannot
-use the root keys, because CloudHSM has its own users.
+.How custodians approve a request
+image::aws-request.svg["One custodian starts a runbook in the AWS console. AWS sends a message to all five custodians, and the runbook waits. Three custodians read the request and approve it in the console. The access runbook then assigns the ceremony role until the end time. The change runbook starts the apply job for the approved plan. Before a change, the plan job calculates and stores the Terraform plan.",width=960]
+
+. A custodian signs in with their security key, starts the runbook in the console and enters the request.
+. AWS sends a message to all custodians, and the runbook waits.
+. Each custodian signs in with their own security key, reads the request and approves or denies it.
+. After three approvals, the runbook continues. After one denial, or after 24 hours without three
+  approvals, it stops.
+
+These rules apply:
+
+* Each runbook contains the list of the five approvers. A person who starts it cannot change the list or
+  the number of approvals.
+* The list names each custodian separately, so one custodian cannot approve twice. The custodian who
+  starts a runbook can also approve it.
+* Each start, approval and denial sends an alert to a public channel. The logs keep it for one year.
+* GitHub has no part in an approval.
+
+An approval is an AWS sign-in, and not a signature that a person outside AWS can verify. A person who
+controls the sign-ins of three custodians can therefore approve alone. The rules in <<team-accounts>>
+protect those sign-ins.
+
+[[ceremony-access]]
+=== Access for a session
+
+Nobody holds the `ceremony` role between sessions. The request for the access runbook names the custodians
+who get the role, the start time and the end time. The runbook refuses a person who is not a custodian,
+and a period of more than 24 hours.
+
+The runbook assigns the role at the start time and removes it after the end time. If the removal fails,
+the access still ends, because of these rules:
+
+* The runbook first writes the end time into the permission set, which is the list of rights that a
+  person receives in an account. AWS then refuses each action after that time.
+* A permissions boundary sets the maximum rights of the role. The runbook cannot change it, so a mistake
+  in the runbook cannot give the role more rights.
+* Terraform does not manage the end time. The daily comparison ignores it, but reports every other
+  difference.
+
+The runbook can assign no other role, and it cannot assign a role in another account.
+
+The yearly key renewal needs two access periods. In the first, the custodians create the new KMS key.
+The second is for the root session that certifies the key.
+
+[[changes]]
+=== Changes to the roles and the rules
+
+Terraform code in a public repository describes the roles, the SCP, both systems and the access rules of
+the keys. Nobody applies this code by hand, and GitHub has no role that can change an account. The
+_runner_ applies it. The runner is a build job in the management account, such as an AWS CodeBuild
+project. GitHub cannot start it.
+
+. A maintainer merges a change after a second person reviewed it.
+. A custodian starts the plan runbook in the console with that commit. It starts the _plan job_, which
+  calculates the plan and stores it in a readable form. A plan is the list of changes that Terraform
+  intends to make.
+. A custodian starts the change runbook with the commit and the fingerprint of the stored plan.
+. Three custodians read the commit and the stored plan, and approve in the console.
+. The change runbook starts the _apply job_, which applies exactly that plan.
+. If the change alters a value in the trust manifest, the custodians publish a new manifest before the
+  next root session.
+
+The apply job stops in each of these cases:
+
+* The fingerprint of the stored plan differs from the approved one.
+* A new plan for the approved commit gives different changes. This finds a false plan, and a change that
+  somebody made directly in AWS.
+* The plan contains a provisioner. This is a command that Terraform runs with the rights of the `apply`
+  role, and the readable form of a plan does not show it.
+
+These rules also apply:
+
+* Only the change runbook can start the apply job, and no person can use the `apply` role.
+* The plan job runs only when a custodian starts it. AWS charges for each minute of a build job, so we do
+  not run it on a schedule or for each commit.
+* A person who starts a build job directly can replace its build instructions. Custodians therefore use
+  the plan runbook, which accepts only a commit.
+* The plan job accepts only commits on the main branch. It needs no approval from three custodians, and a
+  commit can contain harmful code. That code gets only the `plan` role. The Terraform state must contain
+  no secrets, because the code can read it.
+* The build instructions are in AWS, so a commit cannot change them. They list the allowed Terraform
+  plugins (providers) with a fixed version and fingerprint. Both jobs refuse any other plugin.
+* Each custodian keeps a copy of the repository. If GitHub does not work, a custodian puts that copy in
+  the _code storage_ in AWS, and the runner uses it.
+
+Three custodians can change everything that the `apply` role can change, including the SCP and the signer
+roles. No technical rule prevents this. The alerts make it visible.
+
+[[repair-system]]
+=== The repair system
+
+The three runbooks and the runner are the _main system_. It cannot change itself, because a bad update can
+then lock us out. The _repair system_ is a separate runbook with its own runner and roles. It can change
+only the main system, and the main system can change it. We therefore do not need the root user for a
+repair.
+
+* The repair runbook also needs approval from three custodians, and it uses the steps in <<changes>>.
+* A request never changes both systems. After a change to one system, the custodians make sure that it
+  stops without three approvals and continues with them. Only then can they change the other system.
+* When a custodian changes, the custodians update the approvers in both systems, one after the other.
+
+If both systems are broken at the same time, nobody can change the accounts or get the `ceremony` role.
+Releases and `emergency-stop` continue to work. The custodians then use the escrow copy in a new AWS
+organization. See <<incidents>>.
+
+[[system-checks]]
+=== Inspection before each session
+
+At the start of each session, before the HSM exists, two custodians do these steps. Each uses the
+`auditor` role on their own computer:
+
+. Read the runbooks, their approvers, the build instructions and the permissions of both systems directly
+  from AWS. Also read who holds the `ceremony` role.
+. Compare the values with the trust manifest and with the approved request. If a value differs, stop the
+  session.
+
+A report from a GitHub workflow does not replace these steps, because a person who controls our GitHub
+organization can fake it.
+
+[[organization-rules]]
+=== Limits and alerts
+
+A service control policy (SCP) is a limit that no role in an account can exceed. The SCP of the PKI
+account refuses these actions:
+
+[cols="3,2"]
+|===
+| Action | Who can still do it
+
+| Change the access rules of a KMS key, or give access in another way (a grant)
+| Nobody
+
+| Stop the logs, delete an HSM backup, or leave the organization
+| Nobody
+
+| Create or change a role, a policy or a trusted identity provider
+| `apply`
+
+| Create, import, enable or delete a KMS key, or cancel its deletion
+| `ceremony`
+
+| Create or delete a CloudHSM cluster or an HSM, or change the expiry of HSM backups
+| `ceremony`
+|===
+
+IAM Identity Center manages its own roles, and the SCP does not apply to that service.
+
+The network must exist before the first session, so Terraform creates it. The custodians create the
+cluster in that session. If somebody deletes the cluster, its backups remain, and the custodians can
+create a new cluster from a backup.
+
+The `ceremony` role must change the expiry, because each session makes a new backup that must not expire.
+A custodian can therefore also let older backups expire. AWS does not delete the last backup of a
+cluster <<chsm-backup>>.
+
+These rules also apply:
+
+* Each use of `ceremony`, `emergency-stop`, `access`, `apply` or `repair` sends an alert to a public
+  channel. Each change to a role, a KMS key, the SCP, either system, the expiry of a backup or the
+  logs does the same.
+* Each day, the `config-reader` workflow compares both accounts with the code and reports each difference
+  in a public channel.
+* Nobody can change or delete the logs for one year.
+* AWS creates an administrator role in each new account of an organization. We delete that role.
+
+Two risks remain. A custodian with the `ceremony` role controls the session computer, and can misuse an
+approved request or copy a root key during an approved export. One owner of the GitHub organization can
+change the release workflow, and can then use the release signing key and the PCR key, but not the root
+keys. <<open-questions>> covers both.
+
+[[key-rules]]
+=== Access rules of the KMS keys
+
+We set the access rules of a KMS key when we create it, and nobody can change them later. They allow only
+these actions:
+
+[cols="2,3"]
+|===
+| Role | Allowed action
+
+| The signer roles that need the key
+| Sign. The session of the role must come from the expected identity provider, which is the service that
+  proves who the caller is. For `release-signer`, the token subject must also name our repository and the
+  protected environment.
+
+| `emergency-stop`
+| Disable the key.
+
+| `auditor`, `plan`, `config-reader`
+| Read the public key, the description and the rules.
+
+| `ceremony`
+| Read the same data, enable or delete the key, and cancel a deletion. For the PCR key only, also import
+  the key. After the first import, KMS accepts only the same key again.
+|===
+
+* A custodian with the `ceremony` role can create a key with the wrong rules. Two custodians who did not
+  create the key therefore compare the rules with the published version. Only then do the custodians
+  certify a boot signing key or import the PCR key.
+* A mistake in the rules, or a change of access, needs a new key. A root session certifies a new boot
+  signing key, or imports the original PCR key from CloudHSM again. We accept this cost, because the
+  alternative is a role that can give itself the right to sign.
+* Somebody must be able to delete a key, because a disabled key can be enabled again. KMS waits at least 7
+  days before it deletes a key, and the `ceremony` role can cancel the deletion in that time.
+* The rules identify `ceremony` by a name pattern. AWS deletes this role when its last assignment ends,
+  and gives the next one a different name <<sso-roles>>.
+
+The identity provider alone is not a sufficient condition, because GitHub is the same provider for every
+repository of every organization. The key rule therefore also tests the token subject, the `sub` claim.
+AWS keeps this claim in the session of the role, but not the claims for the workflow file and the tag
+<<oidc-claims>>. Only the trust rule of `release-signer` can test those two. If we rename the repository
+or the environment, we need new keys.
+
+Phase 1 must test one limit. An approved change can remove the SCP and then change a signer role. We
+expect that the conditions on the provider and the subject stop that change from giving access to a
+build key. If they do not, only the three approvals protect the build keys. We did not choose the place
+where Image Factory runs, so the condition for `factory-signer` is also open. See <<open-questions>>.
+
+[[team-accounts]]
+=== Other accounts in the organization
+
+Teams can have their own accounts in the same organization. A later RFD describes them, and it must keep
+the rules in this section. The people who manage those accounts use the role `team-admin` in the
+management account. An SCP does not apply to that account, so the permissions of the role are the only
+limit.
+
+`team-admin` can create accounts, manage users and groups, and assign access to the accounts of the
+teams. It cannot do these actions:
+
+* Assign access to the PKI account or to the management account, or change the permission sets of the PKI.
+* Change the SCP of the PKI account, move that account or close it.
+* Change a role in the management account, the main system or the repair system.
+* Name a different account as the administrator of IAM Identity Center or of the organization.
+* Change, delete or reset the sign-in of a custodian or of a member of the security team. If AWS cannot
+  limit this to some users, `team-admin` cannot do this for any user. A person who can reset three
+  custodians can approve alone.
+
+These rules also apply:
+
+* Only an approved change can alter the `team-admin` role.
+* We assign access to the PKI account to named people and never to a group, so a change of a group gives
+  nobody access.
+* AWS services that can change every account of an organization, such as CloudFormation StackSets,
+  stay off for the PKI account.
+* IAM Identity Center itself stores the users. With an external source, the administrators of that source
+  can sign in as a custodian. A later RFD must solve this before it proposes such a source.
+
+A person who takes over the sign-in of one custodian can use `emergency-stop`, can give one of the three
+approvals, and can use `ceremony` during a session. That person cannot start a new session alone.
 
 [[root-user]]
-=== The root user
+=== The root user of the management account
 
-AWS has no rule that makes the root user need three people. We therefore use two measures. The
-first makes the sign-in need three custodians. The second stops the root user from using a build
-key.
+We do not use this root user after the first setup, also not in an emergency. It has full power, because
+an SCP does not apply to the management account <<scp-scope>>, and AWS cannot require three people for its
+sign-in.
 
-These rules apply to the sign-in:
+AWS does not let us delete this user, and a new account has no other user. The first setup therefore needs
+it once. The setup is a recorded video call with at least three custodians and a witness:
 
-* The root password has 120 random characters in ten parts. Each custodian receives six of the
-  parts, encrypted for their primary key and their backup key.
-* Any three custodians together know the full password. Any two custodians lack one part of 12
-  characters, which they cannot guess.
-* One custodian holds the security key of the root user, and a second custodian holds a spare.
-* The session computer sees the full password at each sign-in. Before the root user signs out, a
-  script therefore sets a new password and encrypts its new parts for the custodians.
-* The mailbox of the root user can reset the root password. The password of that mailbox has the
-  same ten parts. <<open-questions>> asks who owns the mailbox.
+. Create the organization, IAM Identity Center, the main system and the repair system. Use two new
+  security keys for the root user, and no key of a custodian.
+. Make sure that each system can change the other, with three approvals.
+. Make sure that the root user has no access keys.
+. Set a random root password of 120 characters. Do not show it or store it.
+. Reset both security keys. A reset erases the private keys, so nobody can use them again.
+. Try to sign in as the root user. It must fail.
 
-These rules apply to each KMS key:
+One way to the root user remains. A person who controls both its mailbox and its registered phone number
+can reset the password and replace the security keys <<root-recovery>>. These rules protect that way:
 
-* The root user sets the access rules when it creates the key. The rules give nobody the right
-  to change them, and that includes the root user.
-* The rules allow a signature only from a signer role. The session of that role must come from the
-  expected identity provider, which is the service that proves who the caller is.
-* The rules allow `emergency-stop` to disable the key, and `auditor` to read the public key. They
-  allow the root user to enable or delete the key. They allow nothing else.
-* A change of access therefore needs a new key. For a boot signing key, the next root session
-  certifies the new key. For the PCR key, the custodians import the original from CloudHSM again,
-  which needs three approvals.
+* No person controls both. The phone number does not belong to a custodian. <<open-questions>> asks who
+  owns them.
+* The mailbox has a random password in ten parts. Each custodian receives six of the parts, encrypted for
+  their primary key and their backup key. Any three custodians know the full password, and any two lack
+  one part.
+* The mailbox does not forward messages. AWS sends its notices to separate contact addresses.
+* Each sign-in and each password reset of the root user sends an alert to a public channel. We treat each
+  one as an attack. See <<incidents>>.
 
-The root user keeps the right to delete a key for these reasons:
+An attacker who gets the root user can close the accounts or stop the logs. The escrow copy protects the
+root keys.
 
-* With fixed rules, somebody must hold this right, or nobody can ever delete a key.
-* We delete a boot signing key when we replace it on schedule. A disabled key is weaker, because
-  the root user can enable it again.
-* The gain is small. A retired key is no more dangerous than the current key, because the firmware
-  trusts both and the same signer role uses both.
-* The cost is also small. The root user can delete a current build key, but a root session
-  restores it. The root user can already close the full account.
+Without the root user, we cannot close the management account or change its email address. If we need
+that, we move to a new organization.
 
-The alternative is that nobody can delete a key. Each retired key then stays disabled in the
-account, at about USD 1 each month.
-
-The control over who can use a build key then moves from the root user to three custodians. This
-has a cost. If the fixed rules contain a mistake, we cannot repair them, and we must replace the
-key.
-
-Phase 1 must test the second measure. We know that KMS accepts access rules that nobody can
-change. We do not know whether the identity provider condition stops a root user who changes a
-signer role. If it does not, only the sign-in rules protect the build keys.
-
-After both measures, the root user can still close the account or stop the logs. The alerts make
-that visible, and the escrow copy protects the root keys.
+The management account can also give the root user of the PKI account a password again. No role has this
+right, and only an approved change can give it to a role.
