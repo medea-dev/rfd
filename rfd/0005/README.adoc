@@ -11,20 +11,21 @@
 Steffen Beisenherz <sironheart@medea.systems>
 
 Medea is an operating system for Kubernetes nodes. We have decided to build it as a _soft fork_
-of Talos Linux, and to move to a _hard fork_ only if Sidero Labs changes the license of Talos.
-This RFD describes what the soft fork keeps and changes, an initial plan up to the first Medea
-release, and when and how we would switch to the hard fork.
+of Talos Linux, and to move to a _hard fork_ when upstream stops being an open base for Medea or
+when we need to change a contract (<<hard-fork>>). This RFD describes what the soft fork keeps and
+changes, an initial plan up to the first Medea release, and when and how we would switch to the
+hard fork.
 
 In short:
 
 * We ship Talos under the Medea name, from our own infrastructure and with our own keys. We keep
   every interface that other software and existing nodes depend on.
-* The changes to upstream code are a short patch series per repository, rebased onto each
-  upstream release.
+* The changes to upstream code are a short patch series per repository on top of each upstream
+  release. Renames that touch many files, such as Go module paths, are scripted.
 * We leave out or rewrite the parts that are not open source. Omni is one of them: we plan
   fleet management for later, but focus on the core system to start with.
-* A license change upstream ends the soft fork. We then continue on our own from the last open
-  source release.
+* We hard-fork a repository when upstream closes or abandons its open source code, or when we
+  need to change a contract. We then continue on our own from the last upstream release we take.
 
 == Background
 
@@ -34,9 +35,11 @@ In short:
   `github.com/cosi-project`.
 * A _contract_ is an interface that software or stored data depends on, for example the API or
   the disk layout.
-* A _soft fork_ changes what users see, but no contract. A _hard fork_ changes at least one
-  contract.
-* The _patch series_ is the list of Medea commits on top of an upstream release in one repository.
+* A _soft fork_ follows every upstream release and changes no contract. It may change what users
+  see and add features of its own. A _hard fork_ changes at least one contract or stops following
+  upstream.
+* The _patch series_ is the list of Medea commits on top of an upstream release in one repository
+  (<<patch-series>>).
 * A _line_ is one upstream minor version, for example `1.15`, with its patch releases.
 
 === Licenses
@@ -71,6 +74,7 @@ The MPL 2.0 <<mpl>> is a file-level copyleft license. Files that we change stay 
 publish their source when we ship binaries. It grants no trademark rights, so nothing that we ship
 may be called "Talos".
 
+[[build-chain]]
 === Build chain
 
 Each layer is an OCI image that the next layer consumes:
@@ -90,10 +94,11 @@ kernel modules must come from our own `pkgs` build.
 
 == Decision
 
-We build the full chain ourselves and change only names, infrastructure and keys. Each upstream
-release then costs a rebase of a few commits, and users and tools see the same contracts as
-upstream. The price is that internal names such as `github.com/siderolabs/talos` stay for as long
-as we are a soft fork.
+We build the full chain ourselves and change only names, infrastructure and keys. Renames that
+touch many files are scripted and regenerated on each upstream release; everything else is a short
+series of hand-written commits. Users and tools see the same contracts as upstream. The price is
+that contract names such as the `*.talos.dev` resource types and the `talos.*` kernel parameters
+stay for as long as we are a soft fork.
 
 We rejected two alternatives:
 
@@ -108,11 +113,20 @@ We rejected two alternatives:
 * *First line:* `1.15`, starting from its release tags.
 * *Architectures:* `amd64` and `arm64`.
 * *Boards:* all upstream SBC overlays: `sbc-raspberrypi`, `sbc-rockchip`, `sbc-allwinner`,
-  `sbc-jetson` and `sbc-freescale`.
-* *Upgrade from upstream:* an upstream Talos node on the same line can upgrade to Medea in place.
+  `sbc-jetson` and `sbc-freescale`. We build images for all of them. Following the idea of
+  Armbian's support levels <<armbian>>, a board counts as tested for a release only when someone
+  with the hardware reports a passing test.
+* *Upgrade from upstream:* an upstream Talos node on the same line can upgrade to Medea in place
+  (<<migration>>).
+* *Compatibility:* the contracts in <<contracts>>. Tools that use only these work unchanged; we
+  test `talosctl`, Terraform and Cluster API. Tools that hard-code Sidero's services, such as
+  `factory.talos.dev`, need our endpoints. Third-party extensions with kernel modules need a
+  rebuild against our `pkgs` (<<build-chain>>).
 * *Management:* `talosctl`, Terraform and Cluster API. See <<omni>>.
-* *Upstream contributions:* changes that are not specific to Medea go upstream, with a DCO
-  sign-off.
+* *Self-hosting:* users can run `lynceus` and `hephaestus` themselves, also air-gapped as with
+  the upstream Image Factory <<factory-airgap>>. Nodes keep upstream's configurable discovery
+  endpoints and registry mirrors, so no node depends on Medea's hosting.
+* *Upstream contributions:* see <<patch-series>>.
 * *CI:* the upstream workflows in each fork, changed as little as possible, on GitHub's standard
   runners for public repositories (4 CPUs, 16 GB RAM, 14 GB disk, `amd64` and `arm64`)
   <<gh-hosted>>. We cannot rely on self-hosted runners for now.
@@ -129,10 +143,6 @@ The last column applies only to a hard fork.
 [cols="2,3,3"]
 |===
 | Contract | Why it stays | Cost of renaming it
-
-| Go module path `github.com/siderolabs/talos`
-| Every ecosystem tool imports `pkg/machinery`.
-| Every import changes, in `medea` and in every ecosystem repository.
 
 | Protobuf packages `machine.*` and `talos.resource.definitions.*`
 | `talosctl`, Terraform and Cluster API speak this API.
@@ -174,17 +184,23 @@ The last column applies only to a hard fork.
 | `talos`
 | `medea`
 
-| CLI binary (output file only, the Go package stays)
+| Go module paths of the forks (<<module-paths>>)
+| `github.com/siderolabs/talos`, …
+| `github.com/medea-dev/medea`, …
+
+| CLI binary (output file only, the source directory stays)
 | `talosctl`
 | `medeactl`
 
 | Discovery service
 | `discovery-service`, `discovery.talos.dev`
-| `lynceus`, `lynceus.medea.systems`, after the Argonaut who could see through walls
+| Medea Discovery Service at `discovery.medea.systems`. Code, repository and image: `lynceus`,
+  after the Argonaut who could see through walls
 
 | Image Factory
 | `image-factory`, `factory.talos.dev`
-| `hephaestus`, `hephaestus.medea.systems`, after the Greek god of the forge
+| Medea Image Factory at `factory.medea.systems`. Code, repository and image: `hephaestus`, after
+  the Greek god of the forge
 
 | Registry
 | `ghcr.io/siderolabs`
@@ -198,6 +214,29 @@ The last column applies only to a hard fork.
 | Sidero Labs
 | Medea, as RFD 4 <<rfd4>> defines them
 |===
+
+Users see the plain service names. Our sites may add "powered by lynceus" or "powered by
+hephaestus".
+
+[[module-paths]]
+=== Module paths
+
+Go module paths are not a contract: ecosystem tools import the upstream `pkg/machinery` and still
+work with Medea nodes, because the API stays. Every fork with a Go module therefore moves from
+`github.com/siderolabs/<upstream name>` to `github.com/medea-dev/<fork name>`, for example
+`github.com/medea-dev/medea` and `github.com/medea-dev/hephaestus`. Forks then build against each
+other and never against an upstream module by mistake. Go libraries we do not fork stay upstream
+modules.
+
+Following the idea of ungoogled-chromium's domain substitution <<ungoogled>>, the rename is a
+search-and-replace kept apart from the hand-written commits. A script in `medea-sync` replaces the
+paths in every tracked file except generated code, runs `go mod tidy` and `make generate`, and
+commits the result. Generated code is regenerated instead of edited: protobuf-go embeds each file
+descriptor with length prefixes, which a replacement of a different length corrupts
+<<protobuf-encoding>>.
+
+Medea release tags are valid Go module versions <<go-versions>>. Where upstream tags submodules,
+such as `pkg/machinery/v1.15.1`, we tag them too.
 
 === What we replace
 
@@ -218,48 +257,99 @@ The last column applies only to a hard fork.
   and reusable.
 |===
 
+[[migration]]
+=== Migrating a cluster
+
+* Nodes move one at a time, as in an upstream upgrade. Talos and Medea nodes work in one cluster,
+  because no contract changes. The recommended path stays on the line, for example Talos `v1.15.x`
+  to Medea `v1.15.x`. Across lines, upstream's upgrade rules apply.
+* Machine configurations point at Sidero's discovery service. Users switch to ours with a
+  configuration generated by `medeactl` or with a patch. Both services speak the same protocol, so
+  nodes keep working in between. The install image only matters for new installs; an upgrade
+  names its image.
+* Our boot images are signed with our keys. A node with Secure Boot and TPM-based disk encryption
+  cannot boot or unlock its disks after an upgrade to an image signed with other keys
+  <<secureboot>>. Such a node is either reinstalled, or gets a second disk key that does not use
+  the TPM and our certificate in its UEFI key store before the upgrade.
+
 [[repositories]]
 === Repositories and versions
 
 Each fork is a standalone repository in `medea-dev`, created through `tf-github`. Forks keep their
-upstream names, except those in <<renames>>. The Go module path inside
-`medea` stays `github.com/siderolabs/talos` (<<contracts>>). Each fork builds and releases with
-its own upstream workflows (<<ci>>). One repository of our own, `medea-sync`, follows upstream (step 8).
+upstream names, except those in <<renames>>. Each fork builds and releases with its own upstream
+workflows (<<ci>>). One repository of our own, `medea-sync`, follows upstream (step 8).
 
 [cols="1,3"]
 |===
 | Branch or tag | Content
 
-| `upstream/main`, `upstream/release-1.x`
-| Unchanged upstream branches. Only `medea-sync` pushes them.
-
 | `medea/release-1.x`
 | An upstream release tag plus the patch series. The default branch.
 
-| `1.15.0-1`, `1.15.1-1`, …
-| Medea releases: the upstream version of the repository plus a Medea build number, without a
-  prefix.
+| `v1.15.0`, `v1.15.1`, …
+| Medea releases (<<versions>>).
 |===
 
-Upstream `v*` tags stay out of our repositories, because pushing one would start the upstream
-release workflow of the tagged commit. `medea-sync` reads them from upstream directly.
+Upstream branches and tags stay out of our repositories. GitHub runs push workflows from the
+pushed commit <<gh-events>>, so pushing them could start unmodified upstream workflows in our
+repositories, now or after upstream changes its triggers. Our repositories hold upstream history
+only as part of `medea/release-*`. `medea-sync` fetches upstream directly and keeps upstream tags
+under `upstream/`, because our release tags have the same names.
+
+[[versions]]
+=== Versions
+
+A Medea release has the version of the Talos release it is built from, in upstream's format: Talos
+`v1.15.1` becomes Medea `v1.15.1`, and `v1.16.0-alpha.0` becomes `v1.16.0-alpha.0`. Versions stay
+semver <<semver>>, so tools that skip pre-releases, such as Renovate <<renovate-unstable>> and
+`hephaestus` <<factory-sources>>, and tools that expect upstream's tag format, such as Omni, treat
+Medea releases like Talos releases.
+
+We release when Talos does. Every release tags all forks with its version, including forks without
+changes since the previous release, so one version identifies the whole chain and the `TOOLS` and
+`PKGS` pins use it. A Medea-only fix ships with the next upstream release. Once we need releases
+between upstream releases, an RFD defines how they are versioned.
+
+[[patch-series]]
+=== Patch series
+
+The patch series of a fork has two parts on top of the upstream tag:
+
+. Generated commits, never edited by hand: `medea: module paths` (<<module-paths>>) and
+  `medea: GitHub-hosted runners` (<<ci>>). `medea-sync` regenerates them on every upstream release.
+. Hand-written commits, one topic each, written against our module paths. Commits that change
+  behaviour add tests to the upstream integration suite.
+
+We accept pull requests in our forks. Changes that are not specific to Medea are also proposed
+upstream, with a DCO sign-off. Every hand-written commit records its upstream state in an
+`Upstream-Status` trailer, following the idea of the Yocto Project's patch status <<yocto>>:
+`Inappropriate [medea]`, `Submitted [<pull request>]` or `Denied [<pull request>]`. A commit that
+upstream accepts drops out with the next upstream release.
+
+When upstream rejects a change, or a submitted change gets no review for six months, the owner team
+of the repository decides at the next sync whether we keep carrying it or drop it. A carried change
+must not change a contract; that would need a hard fork (<<hard-fork>>).
 
 [[ci]]
 === CI
 
-The forks run the upstream workflows on GitHub's standard runners. One mechanical commit per
-fork, generated by a script in `medea-sync`, adapts them:
+The forks run the upstream workflows on GitHub's standard runners. One generated commit per fork,
+made by a script in `medea-sync`, adapts them:
 
 * Runners and builders: Sidero's runner groups and remote BuildKit builders become one build job
   per architecture, `amd64` on `ubuntu-24.04` and `arm64` on GitHub's arm runner
   `ubuntu-24.04-arm`, each with the runner's local builder and its `PLATFORM`. A final job joins
   both images into one multi-architecture tag (`docker buildx imagetools create`).
-* Triggers: `main`, `release-*` and `v*` become `medea/release-*` and unprefixed tags.
+* Triggers: `main` and `release-*` become `medea/release-*`. Tag triggers stay `v*`.
+* Installer: the `medea` release job also runs `make installer`, and `make secureboot-installer`
+  once the release boot signing key exists (step 7). Upstream no longer publishes installer images
+  and serves them only from its Image Factory <<talos-upgrading>>. Our releases publish them, so
+  installs and upgrades do not depend on `hephaestus`.
 
 Workflows that need Sidero's infrastructure (Slack notifications, project boards, cloud
 integration tests) are disabled in the repository settings instead of deleted, so they never
-conflict in a rebase. When a rebase conflicts in a workflow file, we take the upstream file and
-rerun the script.
+conflict with an upstream change. The script reruns on every upstream release (<<patch-series>>),
+so the commit itself never conflicts either.
 
 Everything else stays as upstream has it. The workflows already log in to `ghcr.io` as the
 repository owner with `GITHUB_TOKEN`, and the `medea` release job already signs its artifacts
@@ -302,39 +392,35 @@ merge_options:
   only.
 * `modules/repo` needs three optional settings: Actions on or off per repository
   (`github_actions_repository_permissions`), the default branch (`github_branch_default`) and a
-  ruleset that lets only `medea-sync` push `upstream/*` (`github_repository_ruleset`).
+  ruleset that lets only `medea-sync` force-push `medea/release-*` (`github_repository_ruleset`).
 * Actions stay off until the CI commit lands in step 4. Otherwise the scheduled upstream
   workflows would run against Sidero's runner groups. A second apply after the import sets the
   default branches.
 
 === Step 2: import the upstream history
 
-`REPOS` holds the forks from step 1, as `upstream:ours` where the names differ (`talos:medea`,
-`image-factory:hephaestus`).
-Upstream tags are not pushed (<<repositories>>):
+`REPOS` holds the forks from step 1 as `upstream:ours:tag`, for example `talos:medea:v1.15.0`.
+`tag` is the upstream release tag for `medea` and the tag that `medea` pins for the build chain.
+Only the tagged commit is pushed, as `medea/release-1.15` (<<repositories>>):
 
 [source,bash]
 ----
 set -eu
-LINE=release-1.15
 for entry in $REPOS; do
-  up=${entry%%:*} ours=${entry##*:}
+  IFS=: read -r up ours tag <<<"$entry"
   git clone --origin upstream "https://github.com/siderolabs/$up.git" "$ours"
-  cd "$ours"
-  git remote set-url --push upstream DISABLED
-  git remote add origin "git@github.com:medea-dev/$ours.git"
-  git push origin "upstream/main:refs/heads/upstream/main"
-  if git ls-remote --exit-code --heads upstream "$LINE" >/dev/null; then
-    git push origin "upstream/$LINE:refs/heads/upstream/$LINE"
-  fi
-  cd ..
+  git -C "$ours" remote set-url --push upstream DISABLED
+  git -C "$ours" remote add origin "git@github.com:medea-dev/$ours.git"
+  git -C "$ours" push origin "$tag^{commit}:refs/heads/medea/release-1.15"
 done
 ----
 
 === Step 3: mirror external inputs
 
-`toolchain/Pkgfile` pins the stagex images by digest. Copy each one by digest, so the pins stay
-valid:
+`toolchain/Pkgfile` pins the stagex images by digest. stagex is an independent, reproducible
+bootstrap distribution that Sidero only mirrors. Rebuilding it would reproduce the same images, so
+we copy each one by digest instead, which keeps the pins valid and our builds independent of
+Sidero's registry:
 
 [source,bash]
 ----
@@ -347,17 +433,20 @@ package public, so nodes can pull without credentials.
 
 === Step 4: build on our infrastructure
 
-Cut `medea/release-1.15` from the upstream release tag (`medea`) or from the tag that `medea` pins
-(build chain). The first commits only point the build at our infrastructure, and each commit
-covers one topic:
+The first commits on `medea/release-1.15` only point the build at our infrastructure, and each
+commit covers one topic:
 
 [cols="2,2,4"]
 |===
 | Repositories | Commit | Content
 
+| forks with a Go module
+| `medea: module paths`
+| generated, see <<module-paths>>
+
 | all forks
 | `medea: GitHub-hosted runners`
-| the CI commit from <<ci>>
+| generated, see <<ci>>
 
 | build chain, `extensions`, `overlays`, `sbc-*`
 | `medea: use medea-dev registry`
@@ -381,7 +470,7 @@ QEMU cluster, and the digests match upstream where the build is reproducible.
 
 | `medea`
 | `medea: service endpoints`
-| `lynceus` and `hephaestus` URLs, kubelet, debug and flannel images
+| `discovery.medea.systems` and `factory.medea.systems`, kubelet, debug and flannel images
 
 | `pkgs`, `medea`
 | `medea: kernel suffix`
@@ -400,26 +489,33 @@ QEMU cluster, and the digests match upstream where the build is reproducible.
 | `enterprise/` and its Dockerfile `COPY`, registry and version source
 |===
 
-A case-insensitive search for `talos` in each diff catches accidental contract changes.
+A case-insensitive search for `talos` in each hand-written commit catches accidental contract
+changes.
 
 Done when the Medea build boots and an upstream `v1.15.0` node upgrades to it.
 
 === Step 6: first release
 
-* Tag the chain in order. After each tag, the next repository pins the new version in its
-  `TOOLS` or `PKGS` variable, never `latest`. Each tag starts the release workflow of its fork.
+* Tag the chain in order, with `medea` last: `extensions` and the SBC overlays build from `pkgs`
+  and `tools` only, and `hephaestus` lists a version as soon as its `imager` image exists
+  <<factory-sources>>. After each tag, the next repository pins the new version in its `TOOLS` or
+  `PKGS` variable, never `latest`. Each tag starts the release workflow of its fork.
+* Create tags idempotently: skip a tag that exists, push only that one tag.
+* A final job in `medea-sync` checks that every fork has published its images, signatures and
+  release assets for the version, reruns the release workflow of a fork where something is
+  missing, and only then publishes the GitHub releases, which the upstream workflows create as
+  drafts.
 * Run the QEMU jobs of the `medea` workflows that fit a standard runner (Linux runners have KVM
   <<gh-hosted>>): a fresh cluster, an upgrade from the previous Medea release, and an upgrade from
   the upstream release the line is based on.
-* Before the first release, test `talosctl upgrade` and the `hephaestus` version list with an
-  unprefixed version.
-* Create tags idempotently: skip a tag that exists, push only that one tag.
+* Document the migration (<<migration>>), including both Secure Boot paths, with a warning to take
+  a backup first.
 
 === Step 7: services and keys
 
 * Implement and deploy `lynceus`, tested against the MPL `discovery-client`.
 * Deploy `hephaestus`.
-* Add the `lynceus` and `hephaestus` DNS records in `tf-cloudflare`.
+* Add the `discovery.medea.systems` and `factory.medea.systems` DNS records in `tf-cloudflare`.
 * Sign boot images with the imager's built-in AWS KMS signers (`secureBootSigner`, `pcrSigner`),
   with separate boot signing keys for releases and `hephaestus`, as RFD 4 <<rfd4>> proposes.
 * Publish the certificates and the Sigstore identities of the release workflows in
@@ -427,24 +523,39 @@ Done when the Medea build boots and an upstream `v1.15.0` node upgrades to it.
 
 === Step 8: follow upstream
 
-A daily job in `medea-sync`:
+A job in `medea-sync`, daily and on demand:
 
-. Fetches upstream and checks the `LICENSE` files and the license headers of new files. If code
-  is no longer open source, it stops for that repository and opens an issue (<<hard-fork>>).
-. Fast-forwards the `upstream/*` branches.
-. On a new patch release, rebases the series, reruns the CI script on workflow conflicts, bumps
-  the `TOOLS` and `PKGS` pins, and shows the result for review:
+. Fetches upstream and checks the `LICENSE` files and the license headers of every file that
+  upstream adds or changes. If code is no longer open source, it stops for that repository and
+  opens an issue (<<hard-fork>>). The maintainer who approves a sync also reviews license changes,
+  because the check cannot catch every case.
+. On a new upstream release, regenerates the generated commits on the new tag, cherry-picks the
+  hand-written commits, bumps the `TOOLS` and `PKGS` pins, and shows the result for review.
+  `$GENERATED` is the last generated commit on the current branch:
 +
 [source,bash]
 ----
-git switch -c sync/1.15.1 medea/release-1.15
-git rebase --onto v1.15.1 v1.15.0
-git range-diff v1.15.0..medea/release-1.15 v1.15.1..sync/1.15.1
+git fetch upstream '+refs/tags/*:refs/tags/upstream/*'
+base=$(git rev-parse origin/medea/release-1.15)
+git switch -c sync/v1.15.1 upstream/v1.15.1
+# medea-sync commits `medea: module paths` and `medea: GitHub-hosted runners` here
+git cherry-pick "$GENERATED..$base"
+git range-diff "upstream/v1.15.0..$base" upstream/v1.15.1..sync/v1.15.1
 ----
-. After the tests pass, fast-forwards `medea/release-1.15` and tags `1.15.1-1`.
+. After a maintainer approves and the QEMU jobs from step 6 pass, replaces the branch and
+  releases `v1.15.1` as in step 6:
++
+[source,bash]
+----
+git push --force-with-lease="medea/release-1.15:$base" origin sync/v1.15.1:medea/release-1.15
+----
++
+If someone merged into `medea/release-1.15` during the sync, the push fails and the sync starts
+over with that commit. The tag of the previous release keeps the old series reachable. Following
+the idea of Forgejo's soft-fork workflow <<forgejo>>, open pull requests are rebased onto the new
+branch.
 
-A new upstream line gets a new `medea/release-1.x` branch, with the series cherry-picked onto its
-first tag.
+A new upstream line gets a new `medea/release-1.x` branch, built the same way on its first tag.
 
 === Timeline
 
@@ -456,7 +567,7 @@ first tag.
 | 2–3 | Step 4: the chain builds and boots on standard runners | 2–4 person-weeks
 | 3–5 | Step 5: Medea build boots, upgrade from upstream works | 2–3 person-weeks
 | 4–6 | Steps 6 and 7 (needs RFD 4) | 5–10 person-weeks
-| 7 | First release `1.15.x-1` |
+| 7 | First release `v1.15.x` |
 | then | Step 8 on every upstream release | about half a person, ongoing
 |===
 
@@ -476,9 +587,8 @@ or people. For now:
 
 * We do not build, host, test or document Omni, and do not support Omni-managed Medea nodes.
 * A Medea node can still connect to Omni, because SideroLink and all contracts stay. Omni would
-  then upgrade it to upstream Talos from its configured Image Factory. A self-hosted Omni pointed
-  at `hephaestus` would request `v`-prefixed versions, and the BSL limits it to
-  non-production use.
+  then upgrade it to upstream Talos from its configured Image Factory. A self-hosted Omni could
+  point at `hephaestus`, but the BSL limits it to non-production use.
 
 A later RFD decides between two paths, both kept open by the soft fork: a new implementation of
 the MPL `omni/client` API, written without reading the BSL source, or a fork of an Omni version
@@ -487,21 +597,29 @@ once it is MPL.
 [[hard-fork]]
 == Hard fork
 
-We switch when Sidero Labs moves code that we build away from an open source license, as it did
-for Omni and the Discovery Service. A new non-open directory in an otherwise MPL repository is no
-trigger: we leave it out, as with `image-factory/enterprise/`.
+We switch a repository to a hard fork when:
+
+* Sidero Labs moves code that we build away from an open source license, as it did for Omni and
+  the Discovery Service. A new non-open directory in an otherwise MPL repository gated with a
+  compile time option is not a trigger: we leave it out, as with `image-factory/enterprise/`.
+* Sidero Labs otherwise moves away from the open code: it moves features that we build out of
+  it, or stops developing or publishing it.
+* We need to change a contract, for example for a feature that upstream does not want.
+
+Adding features without changing a contract is no trigger (<<patch-series>>).
 
 A license change only stops new upstream code. The MPL lets no contributor withdraw the license
 for published code; our rights end only under section 5 of the MPL <<mpl>> (breach or patent
 claims).
 
-. *Freeze* `upstream/*` at the last open source commit of each affected repository.
-. *Record* the change, the repositories and the frozen commits in an RFD. Unaffected repositories
+. *Freeze:* `medea-sync` stops at the last upstream release we take for each affected repository;
+  after a license change, the last open source one.
+. *Record* the trigger, the repositories and the frozen releases in an RFD. Unaffected repositories
   stay soft forks.
 . *Continue* on the latest `medea/release-1.x`. Kernel, containerd, runc and firmware fixes still
   come from their own projects through `pkgs`.
-. *Fork* affected Go libraries with `replace` directives, and ecosystem repositories once Medea
-  changes something they depend on.
+. *Fork* affected Go libraries and add them to the module path rename (<<module-paths>>), and
+  ecosystem repositories once Medea changes something they depend on.
 . *Rename* contracts only with a reason and an RFD each, see the costs in <<contracts>>.
 
 [bibliography]
@@ -511,3 +629,16 @@ claims).
 - [[[mpl]]] Mozilla. https://www.mozilla.org/en-US/MPL/2.0/[Mozilla Public License 2.0].
 - [[[gh-hosted]]] GitHub. https://docs.github.com/en/actions/reference/runners/github-hosted-runners[GitHub-hosted runners reference].
 - [[[gh-limits]]] GitHub. https://docs.github.com/en/actions/reference/limits[Actions limits].
+- [[[gh-events]]] GitHub. https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows[Events that trigger workflows].
+- [[[forgejo]]] Forgejo. https://codeberg.org/forgejo/forgejo/issues/51[Soft fork rebase workflow].
+- [[[semver]]] Semantic Versioning. https://semver.org/[Semantic Versioning 2.0.0].
+- [[[renovate-unstable]]] Renovate. https://docs.renovatebot.com/configuration-options/#ignoreunstable[ignoreUnstable].
+- [[[go-versions]]] Go. https://go.dev/ref/mod#versions[Go Modules Reference: Versions].
+- [[[protobuf-encoding]]] Protocol Buffers. https://protobuf.dev/programming-guides/encoding/#length-types[Encoding: length-delimited records].
+- [[[ungoogled]]] ungoogled-chromium. https://github.com/ungoogled-software/ungoogled-chromium/blob/master/docs/design.md[Design: domain substitution].
+- [[[yocto]]] Yocto Project. https://docs.yoctoproject.org/contributor-guide/recipe-style-guide.html[Recipe Style Guide: Patch Upstream Status].
+- [[[factory-sources]]] Sidero Labs. https://github.com/siderolabs/image-factory/blob/main/docs/sources.md[Image Factory: sources].
+- [[[factory-airgap]]] Sidero Labs. https://github.com/siderolabs/image-factory/blob/main/docs/air-gapped.md[Image Factory: air-gapped].
+- [[[talos-upgrading]]] Sidero Labs. https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/lifecycle-management/upgrading-talos[Upgrading Talos].
+- [[[secureboot]]] Sidero Labs. https://docs.siderolabs.com/talos/v1.14/platform-specific-installations/bare-metal-platforms/secureboot[SecureBoot].
+- [[[armbian]]] Armbian. https://docs.armbian.com/User-Guide_Board-Support-Rules/[Board support rules].
