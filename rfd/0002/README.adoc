@@ -2,7 +2,7 @@
 :toc: left
 :numbered:
 :icons: font
-:state: discussion
+:state: published
 :discussion: https://github.com/medea-dev/rfd/pull/2
 :labels: organisation, governance
 :revremark: State: {state} | {discussion}
