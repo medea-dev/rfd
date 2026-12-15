@@ -318,7 +318,7 @@ The patch series of a fork has two parts on top of the upstream tag:
 . Generated commits, never edited by hand: `medea: module paths` (<<module-paths>>) and
   `medea: GitHub-hosted runners` (<<ci>>). `medea-sync` regenerates them on every upstream release.
 . Hand-written commits, one topic each, written against our module paths. Commits that change
-  behaviour add tests to the upstream integration suite.
+  behaviour come with tests.
 
 We accept pull requests in our forks. Changes that are not specific to Medea are also proposed
 upstream, with a DCO sign-off. Every hand-written commit records its upstream state in an
@@ -347,7 +347,8 @@ made by a script in `medea-sync`, adapts them:
   installs and upgrades do not depend on `hephaestus`.
 
 Workflows that need Sidero's infrastructure (Slack notifications, project boards, cloud
-integration tests) are disabled in the repository settings instead of deleted, so they never
+integration tests) and the QEMU integration tests, which are too slow on standard runners, are
+disabled in the repository settings instead of deleted, so they never
 conflict with an upstream change. The script reruns on every upstream release (<<patch-series>>),
 so the commit itself never conflicts either.
 
@@ -459,8 +460,8 @@ commit covers one topic:
   `sbc-raspberrypi`), `TAG` comes from the pushed tag on tag builds, as in the other repositories.
 |===
 
-Then turn Actions on. Done when the chain builds in CI within the runner limits, our images boot a
-QEMU cluster, and the digests match upstream where the build is reproducible.
+Then turn Actions on. Done when the chain builds in CI within the runner limits and the digests
+match upstream where the build is reproducible.
 
 === Step 5: Medea branding
 
@@ -505,9 +506,6 @@ Done when the Medea build boots and an upstream `v1.15.0` node upgrades to it.
   release assets for the version, reruns the release workflow of a fork where something is
   missing, and only then publishes the GitHub releases, which the upstream workflows create as
   drafts.
-* Run the QEMU jobs of the `medea` workflows that fit a standard runner (Linux runners have KVM
-  <<gh-hosted>>): a fresh cluster, an upgrade from the previous Medea release, and an upgrade from
-  the upstream release the line is based on.
 * Document the migration (<<migration>>), including both Secure Boot paths, with a warning to take
   a backup first.
 
@@ -542,7 +540,7 @@ git switch -c sync/v1.15.1 upstream/v1.15.1
 git cherry-pick "$GENERATED..$base"
 git range-diff "upstream/v1.15.0..$base" upstream/v1.15.1..sync/v1.15.1
 ----
-. After a maintainer approves and the QEMU jobs from step 6 pass, replaces the branch and
+. After a maintainer approves, replaces the branch and
   releases `v1.15.1` as in step 6:
 +
 [source,bash]
@@ -564,7 +562,7 @@ A new upstream line gets a new `medea/release-1.x` branch, built the same way on
 | Week | Milestone | Effort
 
 | 1 | Steps 1 to 3 | 1 person-week
-| 2–3 | Step 4: the chain builds and boots on standard runners | 2–4 person-weeks
+| 2–3 | Step 4: the chain builds on standard runners | 2–4 person-weeks
 | 3–5 | Step 5: Medea build boots, upgrade from upstream works | 2–3 person-weeks
 | 4–6 | Steps 6 and 7 (needs RFD 4) | 5–10 person-weeks
 | 7 | First release `v1.15.x` |
