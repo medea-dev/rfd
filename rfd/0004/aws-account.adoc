@@ -41,9 +41,9 @@ role has only the rights in this table:
 
 | `ceremony`
 | Named custodians, for a planned period of 24 hours or less
-| Create and delete the CloudHSM cluster, its HSMs and the session computer. Change the expiry of HSM
-  backups. Create, import, enable and delete KMS keys, and cancel a deletion. It cannot sign with a KMS
-  key.
+| Create and delete the CloudHSM cluster and its HSMs. Change the expiry of HSM backups. Create, import,
+  enable and delete KMS keys, and cancel a deletion. Start the session program, and delete the session
+  computer. It cannot create or change that computer. It cannot sign with a KMS key.
 
 | `emergency-stop`
 | Each custodian, at any time
@@ -61,6 +61,10 @@ role has only the rights in this table:
 | `access`
 | The access runbook
 | Set the end time of `ceremony`, and assign or remove that role in the PKI account.
+
+| `session-builder`
+| The session runbook
+| Create the session computer in the PKI account.
 
 | `plan`
 | The plan job
@@ -88,8 +92,10 @@ Custodians approve in the console of AWS Systems Manager. A _runbook_ is a fixed
 service does. In the runbooks for access and for changes, the first step waits for approval from three of
 the five custodians <<ssm-approve>>. AWS enforces that number, so we do not write our own approval
 software. There are two such runbooks for normal work. The _access runbook_ gives custodians the
-`ceremony` role. The _change runbook_ applies a change to the accounts. A third one, the _plan runbook_,
-needs no approval, because it only calculates a plan. See <<changes>>.
+`ceremony` role. The _change runbook_ applies a change to the accounts.
+
+Two other runbooks need no approval. The _plan runbook_ only calculates a plan. See <<changes>>. The
+_session runbook_ creates the session computer and accepts no input. See <<session-computer>>.
 
 .How custodians approve a request
 image::aws-request.svg["One custodian starts a runbook in the AWS console. AWS sends a message to all five custodians, and the runbook waits. Three custodians read the request and approve it in the console. The access runbook then assigns the ceremony role until the end time. The change runbook starts the apply job for the approved plan. Before a change, the plan job calculates and stores the Terraform plan.",width=960]
@@ -182,7 +188,7 @@ roles. No technical rule prevents this. The alerts make it visible.
 [[repair-system]]
 === The repair system
 
-The three runbooks and the runner are the _main system_. It cannot change itself, because a bad update can
+The four runbooks and the runner are the _main system_. It cannot change itself, because a bad update can
 then lock us out. The _repair system_ is a separate runbook with its own runner and roles. It can change
 only the main system, and the main system can change it. We therefore do not need the root user for a
 repair.
@@ -196,14 +202,52 @@ If both systems are broken at the same time, nobody can change the accounts or g
 Releases and `emergency-stop` continue to work. The custodians then use the escrow copy in a new AWS
 organization. See <<incidents>>.
 
+[[session-computer]]
+=== The session computer
+
+The _session computer_ is a virtual machine in the PKI account. During a root session, the custodians use
+it to send requests to the HSM. A custodian who creates it by hand can hide harmful code in it. A runbook
+therefore creates it.
+
+The security team builds these three parts:
+
+* The _session runbook_ creates the computer. It contains all settings, such as the fingerprint of the
+  image and the network rules. It accepts no input.
+* The _image_ contains the software of the computer.
+* The _session program_ is a part of the image. It does only the steps of a root session.
+
+Each new version needs these steps:
+
+. The security team publishes the source, the image and its fingerprint.
+. Three custodians read the source. They make sure that the runbook and the image match it. A custodian
+  who helped to build the new version cannot be one of the three.
+. The same three custodians approve the change in the repair runbook, which installs the new version. See
+  <<repair-system>>.
+. The custodians publish the new fingerprints in the trust manifest.
+
+These rules apply during a session:
+
+* Only the session runbook can create the computer. The SCP stops every other role.
+* Nobody gets a command line or administrator access on the computer. The `ceremony` role can only start
+  the session program, through AWS Systems Manager <<ssm-commands>>.
+* If the session program has an error, the custodians stop the session. They do not repair it by hand.
+* At the end of the session, the custodians delete the computer.
+
+An export encrypts a root key with a public key. For the escrow copy, the session program accepts only a
+public key from the image. A new escrow key therefore needs a new image, also for a rehearsal. For the KMS
+copy, the image cannot contain the public key, because KMS gives a new one that expires. See
+<<open-questions>>.
+
 [[system-checks]]
 === Inspection before each session
 
-At the start of each session, before the HSM exists, two custodians do these steps. Each uses the
-`auditor` role on their own computer:
+At the start of each session, before the HSM exists, a custodian starts the session runbook. Two
+custodians then do these steps. Each uses the `auditor` role on their own computer:
 
 . Read the runbooks, their approvers, the build instructions and the permissions of both systems directly
   from AWS. Also read who holds the `ceremony` role.
+. Read the image, the startup script, the role and the network rules of the session computer. Make sure
+  that only one such computer exists.
 . Compare the values with the trust manifest and with the approved request. If a value differs, stop the
   session.
 
@@ -234,6 +278,9 @@ account refuses these actions:
 
 | Create or delete a CloudHSM cluster or an HSM, or change the expiry of HSM backups
 | `ceremony`
+
+| Create or change a virtual machine, its disks or its image
+| `session-builder`
 |===
 
 IAM Identity Center manages its own roles, and the SCP does not apply to that service.
@@ -248,18 +295,22 @@ cluster <<chsm-backup>>.
 
 These rules also apply:
 
-* Each use of `ceremony`, `emergency-stop`, `access`, `apply` or `repair` sends an alert to a public
-  channel. Each change to a role, a KMS key, the SCP, either system, the expiry of a backup or the
-  logs does the same.
+* Each use of `ceremony`, `emergency-stop`, `access`, `session-builder`, `apply` or `repair` sends an
+  alert to a public channel. Each change to a role, a KMS key, the SCP, either system, the expiry of a
+  backup or the logs does the same.
 * Each day, the `config-reader` workflow compares both accounts with the code and reports each difference
   in a public channel.
 * Nobody can change or delete the logs for one year.
 * AWS creates an administrator role in each new account of an organization. We delete that role.
 
-Two risks remain. A custodian with the `ceremony` role controls the session computer, and can misuse an
-approved request or copy a root key during an approved export. One owner of the GitHub organization can
-change the release workflow, and can then use the release signing key and the PCR key, but not the root
-keys. <<open-questions>> covers both.
+Three risks remain. <<open-questions>> covers them:
+
+* The three custodians can miss harmful code in the image of the session computer. That code can misuse an
+  approved request or copy a root key.
+* During the export for the KMS copy, a custodian with the `ceremony` role can supply a false public key.
+  That custodian can then read the exported key.
+* One owner of the GitHub organization can change the release workflow. That person can then use the
+  release signing key and the PCR key, but not the root keys.
 
 [[key-rules]]
 === Access rules of the KMS keys
