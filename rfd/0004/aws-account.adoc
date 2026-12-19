@@ -13,7 +13,7 @@ accounts matter for the PKI. Both belong to the project and not to a person:
   setup. See <<root-user>>.
 
 .Who can reach the accounts
-image::aws-accounts.svg["Two AWS accounts. The management account contains the main system, the repair system and IAM Identity Center. The PKI account contains the roles and limits, CloudHSM with the root keys, and KMS with the build keys. With three approvals, the custodians use the main system, which changes the roles and limits in the PKI account. With three approvals, they also use the repair system. The main system and the repair system change each other. Custodians sign in through IAM Identity Center and reach CloudHSM with the ceremony role for 24 hours or less. The release workflow and Image Factory ask KMS for signatures, each with its own role.",width=960]
+image::aws-accounts.svg["Two AWS accounts. The management account contains the main system, the repair system, IAM Identity Center and the signature monitor. The PKI account contains the roles and limits, CloudHSM with the root keys, and KMS with the build keys and the online key. With three approvals, the custodians use the main system, which changes the roles and limits in the PKI account. With three approvals, they also use the repair system. The main system and the repair system change each other. Custodians sign in through IAM Identity Center and reach CloudHSM with the ceremony role for 24 hours or less. The release workflow, Image Factory and the signing workflow of the trust manifest ask KMS for signatures, each with its own role. KMS sends a log entry for each signature to the signature monitor in the management account. The monitor sends alerts to a public channel outside GitHub.",width=960]
 
 Three ideas protect the accounts:
 
@@ -39,11 +39,16 @@ role has only the rights in this table:
 | The Image Factory service
 | Ask the KMS for signatures with its own keys and the PCR key.
 
+| `manifest-signer`
+| The signing workflow of the trust manifest, on the main branch of its repository
+| Ask the KMS for signatures with the online key of the manifest. See <<tuf-manifest>>.
+
 | `ceremony`
 | Named custodians, for a planned period of 24 hours or less
-| Create and delete the CloudHSM cluster and its HSMs. Change the expiry of HSM backups. Create, import,
-  enable and delete KMS keys, and cancel a deletion. Start the session program, and delete the session
-  computer. It cannot create or change that computer. It cannot sign with a KMS key.
+| Create and delete the CloudHSM cluster and its HSMs. Change the expiry of HSM backups, and
+  restore a deleted backup. Create, import, enable and delete KMS keys, and cancel a deletion. Start the
+  session program, and delete the session computer. It cannot create or change that computer. It cannot
+  sign with a KMS key.
 
 | `emergency-stop`
 | Each custodian, at any time
@@ -74,7 +79,8 @@ role has only the rights in this table:
 | `apply`
 | The apply job of the main system
 | Change the roles, the SCP, the permission sets, the users of the custodians, the network of the PKI
-  account and the repair system. It cannot use a KMS key or change the main system.
+  account, the signature monitor and the repair system. It cannot use a KMS key or change the main
+  system.
 
 | `repair`
 | The apply job of the repair system
@@ -83,6 +89,11 @@ role has only the rights in this table:
 | `config-reader`
 | A workflow in the Terraform repository
 | Read the configuration of both accounts.
+
+| `sign-monitor`
+| The signature monitor
+| Receive the log entries for the build keys, and send a message to the public channel. It cannot use
+  or change a KMS key.
 |===
 
 [[approvals]]
@@ -115,7 +126,7 @@ These rules apply:
 * Each start, approval and denial sends an alert to a public channel. The logs keep it for one year.
 * GitHub has no part in an approval.
 
-An approval is an AWS sign-in, and not a signature that a person outside AWS can verify. A person who
+An approval is an AWS sign-in, and not a signature that a person outside AWS can test. A person who
 controls the sign-ins of three custodians can therefore approve alone. The rules in <<team-accounts>>
 protect those sign-ins.
 
@@ -267,16 +278,23 @@ account refuses these actions:
 | Change the access rules of a KMS key, or give access in another way (a grant)
 | Nobody
 
-| Stop the logs, delete an HSM backup, or leave the organization
+| Stop the logs or leave the organization
+| Nobody
+
+| Delete an HSM backup, share it with another account, or copy it to another Region
 | Nobody
 
 | Create or change a role, a policy or a trusted identity provider
 | `apply`
 
+| Change or delete the rule that sends the log entries for the build keys to the signature monitor
+| `apply`
+
 | Create, import, enable or delete a KMS key, or cancel its deletion
 | `ceremony`
 
-| Create or delete a CloudHSM cluster or an HSM, or change the expiry of HSM backups
+| Create or delete a CloudHSM cluster or an HSM, change the expiry of HSM backups, or restore a deleted
+  backup
 | `ceremony`
 
 | Create or change a virtual machine, its disks or its image
@@ -293,11 +311,16 @@ The `ceremony` role must change the expiry, because each session makes a new bac
 A custodian can therefore also let older backups expire. AWS does not delete the last backup of a
 cluster <<chsm-backup>>.
 
+AWS holds a deleted backup for seven days. In that time, a custodian with the `ceremony` role can
+restore it. A shared backup lets another account create a cluster with our keys and users. That
+cluster still needs three custodians, but it runs outside our logs and alerts. A backup in another
+Region has no cluster and no expiry. The SCP therefore refuses both actions.
+
 These rules also apply:
 
 * Each use of `ceremony`, `emergency-stop`, `access`, `session-builder`, `apply` or `repair` sends an
-  alert to a public channel. Each change to a role, a KMS key, the SCP, either system, the expiry of a
-  backup or the logs does the same.
+  alert to a public channel. Each change to a role, a KMS key, the SCP, either system, the signature
+  monitor, the expiry of a backup or the logs does the same.
 * Each day, the `config-reader` workflow compares both accounts with the code and reports each difference
   in a public channel.
 * Nobody can change or delete the logs for one year.
@@ -312,6 +335,65 @@ Three risks remain. <<open-questions>> covers them:
 * One owner of the GitHub organization can change the release workflow. That person can then use the
   release signing key and the PCR key, but not the root keys.
 
+[[sign-monitor]]
+=== The signature monitor
+
+The build keys sign without three approvals, so a false signature is possible. We must then find it
+fast. The signature monitor is a small program in the management account. It receives each request for a
+signature with a build key, and compares the request with the expected use of that key.
+
+A rule in the PKI account sends each log entry for a build key to the monitor. CloudTrail marks a
+signature as an action that only reads, and a rule ignores those actions by default <<eb-readonly>>. Our
+rule must therefore ask for them. An entry names the key, the role, the session and the time. It does
+not contain the signed data or its hash <<kms-sign-log>>. The monitor can therefore show who signed and
+when, but not what.
+
+[cols="2,3"]
+|===
+| Request | What the monitor does
+
+| `release-signer` asks for a signature
+| Send one alert for each session of the role, with the number of signatures. Find the run of the
+  release workflow at the same time. Report the session if no approved run on a protected tag matches.
+
+| `factory-signer` asks for a signature
+| Find the Image Factory record for the same time. Report each signature without a record. Send no
+  alert for a signature with a record, because the service signs often.
+
+| `manifest-signer` asks for a signature
+| Find the run of the signing workflow at the same time. Report each session that matches no daily run
+  and no merged change of the manifest.
+
+| Another caller asks for a signature, or KMS refuses a request
+| Send an alert. The key rules allow no other caller, so we treat each of these requests as an attack.
+|===
+
+These rules apply:
+
+* The monitor runs in AWS, and not in a GitHub workflow. Only an approved change can stop it or change
+  it, and each such change sends an alert. An owner of the GitHub organization cannot stop it.
+* The monitor reads the workflow runs from the public API of GitHub. It needs no GitHub credentials.
+* The public channel for the alerts must be outside the GitHub organization. Otherwise, an owner of the
+  organization can remove an alert.
+* The monitor only reports, and does not disable a key. A software error or a false record can otherwise
+  stop all releases and all image builds. Each custodian can disable a key with `emergency-stop`. See
+  <<incidents>>.
+* Each day, the monitor sends a message with the number of signatures for each key, also when the number
+  is zero. If the message is missing, a custodian examines the monitor.
+* The monthly comparison in <<build-keys>> stays. It uses the full log, and does not depend on the
+  monitor.
+
+The monitor has these limits:
+
+* The comparison for Image Factory is weak, because the operator who can sign alone also writes the
+  records. The monitor finds a signature that the operator did not record, and nothing more.
+* AWS does not guarantee that each log entry arrives at the rule, or how fast. The monthly comparison
+  finds an entry that the monitor missed.
+* A person who controls the root user of the management account can stop the monitor. The daily message
+  then stops.
+* We do not know yet if a log entry names the workflow run or the token subject. If it does not, the
+  monitor can match a session with a run only by the time. Phase 1 must record the fields of an entry.
+
 [[key-rules]]
 === Access rules of the KMS keys
 
@@ -325,7 +407,8 @@ these actions:
 | The signer roles that need the key
 | Sign. The session of the role must come from the expected identity provider, which is the service that
   proves who the caller is. For `release-signer`, the token subject must also name our repository and the
-  protected environment.
+  protected environment. For `manifest-signer`, it must name the repository of the manifest and its main
+  branch.
 
 | `emergency-stop`
 | Disable the key.
@@ -373,7 +456,7 @@ teams. It cannot do these actions:
 
 * Assign access to the PKI account or to the management account, or change the permission sets of the PKI.
 * Change the SCP of the PKI account, move that account or close it.
-* Change a role in the management account, the main system or the repair system.
+* Change a role in the management account, the main system, the repair system or the signature monitor.
 * Name a different account as the administrator of IAM Identity Center or of the organization.
 * Change, delete or reset the sign-in of a custodian or of a member of the security team. If AWS cannot
   limit this to some users, `team-admin` cannot do this for any user. A person who can reset three
@@ -389,8 +472,9 @@ These rules also apply:
 * IAM Identity Center itself stores the users. With an external source, the administrators of that source
   can sign in as a custodian. A later RFD must solve this before it proposes such a source.
 
-A person who takes over the sign-in of one custodian can use `emergency-stop`, can give one of the three
-approvals, and can use `ceremony` during a session. That person cannot start a new session alone.
+A person who takes over the sign-in of one custodian can use `emergency-stop` and can give one of the
+three approvals. That person can also use `ceremony` during a session, but cannot start a new session
+alone.
 
 [[root-user]]
 === The root user of the management account
@@ -415,9 +499,9 @@ can reset the password and replace the security keys <<root-recovery>>. These ru
 
 * No person controls both. The phone number does not belong to a custodian. <<open-questions>> asks who
   owns them.
-* The mailbox has a random password in ten parts. Each custodian receives six of the parts, encrypted for
-  their primary key and their backup key. Any three custodians know the full password, and any two lack
-  one part.
+* The mailbox has a random password. We split it into five shares with Shamir's secret sharing. Each
+  custodian receives one share, encrypted for their primary key and their backup key. Any three shares
+  restore the password, and two shares give no information about it.
 * The mailbox does not forward messages. AWS sends its notices to separate contact addresses.
 * Each sign-in and each password reset of the root user sends an alert to a public channel. We treat each
   one as an attack. See <<incidents>>.

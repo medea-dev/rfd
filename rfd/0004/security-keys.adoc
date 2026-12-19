@@ -1,0 +1,58 @@
+// Appendix of RFD 4. README.adoc includes this file and holds the references.
+[appendix]
+[[security-key-requirements]]
+== Security key requirements
+
+A custodian uses security keys in four ways, and each use needs a different capability. The primary
+key needs all four. <<custodian-keys>> describes the three security keys of a custodian.
+
+[cols="2,3,3"]
+|===
+| Use | Required capability | Reason
+
+| Approve in CloudHSM and sign in to CloudHSM
+| An RSA 2048 signature with PKCS #1 v1.5 padding. The security key signs a SHA-256 digest that the
+  computer supplies. The PIV application, which is the smart card function of a security key, can do
+  this.
+| CloudHSM accepts only this key type and this algorithm for an approval key <<chsm-mfa-key>>. A
+  security key with only FIDO2, the standard for sign-in on websites, cannot make this signature.
+
+| Decrypt the escrow share and the password shares
+| A private key in the PIV application that can decrypt.
+| A FIDO2 key can only sign.
+
+| Sign the trust manifest
+| An ECDSA signature from a key in the PIV application, in a slot that the approval key does not use.
+| The signing tool for the manifest supports only these keys. See <<tuf-manifest>>.
+
+| Sign in to AWS
+| FIDO2 with a PIN.
+| IAM Identity Center accepts FIDO2 security keys <<idc-mfa>>. The PIN stops a person who steals
+  the security key.
+|===
+
+These rules apply to each private key on a security key:
+
+* The security key creates the private key, and no command can export it. A custodian never imports
+  a private key from a file.
+* The security key proves this with an _attestation_, a certificate from the manufacturer for one
+  key. Each custodian publishes the attestation of each key. The other custodians make sure
+  that the attestation of an approval key is valid before the HSM registers that key. Without this step, a custodian can register a
+  key from a file, and each person who copies the file can approve.
+* The security key asks for a PIN before it uses a private key. It locks after a small number of
+  wrong PINs. A person who steals the security key therefore cannot use it.
+* The security key asks for a touch before each signature and each decryption. A program on the
+  computer of the custodian therefore cannot use a connected security key without the custodian.
+* The attestation shows the PIN rule and the touch rule of the key. The other custodians make sure
+  that both rules are on.
+
+We recommend the YubiKey 5 series with firmware 5.7 or later. It has the PIV application, FIDO2,
+attestation, and a PIN rule and a touch rule for each key. A person with physical access and
+laboratory equipment can extract an elliptic curve key from earlier firmware <<yubico-eucleak>>.
+Nobody can update the firmware of a YubiKey, so each custodian reads the firmware version when the
+security key arrives. The Security Key series of Yubico is cheaper, but it has only FIDO2 and
+cannot approve in CloudHSM.
+
+The admin key needs only the RSA signature, and the backup key needs only the decryption. However,
+all three security keys of a custodian are the same model. A backup key can then replace a lost
+primary key. We do not require NFC, a fingerprint reader or a FIPS certificate.

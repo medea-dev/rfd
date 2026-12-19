@@ -16,7 +16,8 @@ requests one. No person can approve each signature. These rules apply:
   each use of the release key needs human approval.
 * Image Factory can ask the KMS for signatures, but it cannot read, export or manage keys.
 * Image Factory accepts only base images and extensions that our release workflow signed.
-* Image Factory records each image that it signs. We compare these records with the KMS log.
+* Image Factory records each image that it signs. The signature monitor compares these records with the
+  KMS log, usually within minutes, and a custodian does the same every month. See <<sign-monitor>>.
 * Image Factory signs the installer images with its own ECDSA key. The trust manifest lists
   that key, so we can replace it when necessary. We did not decide the location of this key yet. See
   <<open-questions>>.
@@ -31,7 +32,7 @@ other cloud provider.
 
 A self-hosted Image Factory cannot use our keys. Its operator creates their own Secure Boot keys
 and their own PCR key, signs with them, and enrolls them on their machines. A machine that trusts
-only the Medea keys does not start these images, and these images cannot unlock a disk that was
+only the Medea keys does not start these images. These images also cannot unlock a disk that a node
 sealed with the Medea PCR key.
 
 [[image-factory-risk]]
@@ -83,3 +84,6 @@ These requirements apply only to the Image Factory that we run.
   every firmware role.
 * Its API offers the Boot CA certificate for manual enrollment, and not a boot signing
   certificate.
+* It publishes a record for each image that it signs, in a format that a program can read. A record
+  contains the hash of the image, the keys that signed it and the time of the signatures. The
+  <<sign-monitor,signature monitor>> needs these records.

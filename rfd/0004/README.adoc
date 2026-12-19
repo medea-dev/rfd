@@ -50,7 +50,11 @@ RFD 2 does not define these three terms, so this RFD uses them as follows:
 
 === What we must sign
 
-Image Factory is the Medea service that builds custom images on demand.
+Image Factory is the Medea service that builds custom boot images on demand. It accepts only
+base images and extensions that our release workflow signed. A custom image also contains the
+kernel arguments and the machine configuration that the user chose, and the signature must cover
+them. No signature from the release workflow can match that image, so Image Factory signs each
+image that it builds. See <<image-factory>>.
 
 [cols="2,3,3"]
 |===
@@ -122,7 +126,8 @@ Non-goals:
   them. This RFD contains only the rules that protect the PKI from those accounts.
 * A signature from the Microsoft UEFI CA for our boot images. Most servers trust that CA by default,
   so such a signature removes the need to enroll our keys. The process is expensive, and we do not
-  need it yet. Users enroll the Medea keys or their own keys.
+  need it yet. Talos Linux does not have this signature either, so users who move from Talos Linux
+  lose nothing. Users enroll the Medea keys or their own keys.
 * Apple and Microsoft code signing for the command-line tool. Both need a legal entity, so a
   later RFD must cover them.
 
@@ -284,7 +289,7 @@ starts together with the PCR key change in <<pcr-key>>. It does not block the fi
 
 === Kernel module key
 
-Each kernel build creates a new module key and discards it afterwards, so there is no key to
+Each kernel build creates a new module key and discards it afterward, so there is no key to
 protect. Because of this design, we must build every kernel module extension together with its
 kernel.
 
@@ -328,17 +333,18 @@ issue for our domains.
 We do not propose an internal CA now, because we have no internal service that needs
 one. When one appears, its CA must be separate from all the anchors in this RFD.
 
+[[trust-manifest]]
 === Trust manifest
 
-A public repository, `medea-dev/trust`, holds one file that lists:
+A public repository, `medea-dev/trust`, holds the trust manifest. The manifest lists:
 
 * The certificates and fingerprints of the PK, the KEK, the Boot CA and the PCR key
 * The active and revoked boot signing certificates
 * The GitHub workflow identities that can sign releases
 * The Image Factory key that signs installer images
 * The roles in the AWS accounts and their rules
-* The commit, the approvers and the permissions of the runbooks and of the runner that applies changes in
-  AWS, and the same values for the repair system
+* The commit, the approvers and the permissions of the runbooks and of the runner in AWS
+* The same values for the repair system
 * The fingerprints of the session runbook, the session program and the image of the session computer
 * The public keys of the custodians
 * The fingerprint of the encrypted export of the root keys
@@ -352,12 +358,15 @@ Each version expires after 13 months. The custodians sign a new version at each 
 session. If the manifest expired, users keep the keys that they trust, but they do not accept a
 key change until a new version exists.
 
-The first version has no predecessor. Each custodian therefore publishes the fingerprint of
-their key in a place that they control, such as a personal website.
+The first version has no predecessor. Each custodian therefore publishes its hash in a place that they
+control, such as a personal website. The first version names the keys of all five custodians, so one
+hash covers them.
 
-We start with a plain file and SSH signatures. If software must consume the manifest
-automatically, we can move to The Update Framework (TUF) <<tuf>>, which standardizes the same
-rule for several signatures.
+Software reads the manifest, and not only people. We therefore publish it with The Update Framework
+(TUF) <<tuf>>, a standard for signed files that software downloads. A standard library tests the
+signatures, the version and the expiry date. The custodians sign only when the content changes. Between
+changes, a key in the KMS signs a daily statement that the published copy is current. See
+<<tuf-manifest>>.
 
 == Control of the keys
 
@@ -365,13 +374,21 @@ rule for several signatures.
 
 * There are five custodians, and three must act together.
 * The board appoints and removes custodians by Decision Item. See <<custodians-board>>.
-* At most two custodians can be board members at the same time.
+* At least three of the five custodians are not board members. Board members therefore hold at
+  most two of the three approvals that a signature needs.
 * At most one custodian can work for any single employer. This follows from the 30%
   limit in RFD 2, because two of five is 40%.
 * A custodian who changes employer tells the board within 7 days. If two custodians then have
   the same employer, the board replaces one of them within 30 days.
-* At most two custodians live in the same legal jurisdiction, if enough candidates exist. One
-  court then cannot order three approvals.
+* At most two custodians live in the same country. Each member state of the EU counts as a
+  separate country, because only a national court can order a resident to act. One court then
+  cannot order three approvals.
+* A custodian who moves to another country tells the board within 7 days. If three custodians
+  then live in the same country, the board replaces one of them within 30 days.
+* If the board cannot find enough candidates for the country rule, it publishes the exception and
+  reviews it at each yearly root session.
+* At an appointment, the board also considers the citizenship of the candidate, because some
+  countries can order their citizens abroad to act.
 
 Three of five means that the project survives the loss of any two custodians, and that
 no two custodians can act alone.
@@ -390,11 +407,11 @@ groups separate for two reasons:
 These rules apply:
 
 * The appointment or removal of a custodian always needs a supermajority, as RFD 2 defines it.
-  The simple majority that RFD 2 allows for sensitive matters does not apply.
+  The simple majority that RFD 2 allows for sensitive matters never applies.
 * The board publishes each appointment and removal. It can withhold sensitive details, but not
   the decision.
-* If an election gives the board a third custodian, the board replaces one of the three within
-  30 days.
+* If an election gives the board a third custodian, the board restores the limit within 30 days.
+  One of the three leaves the board, or the board replaces one of the three as custodian.
 * Custodians act only on a published board decision or on a procedure in this RFD. In an
   emergency, they can disable a key first and report to the board within 24 hours.
 * Custodians can refuse a request only if it does not match the published decision or the
@@ -402,7 +419,7 @@ These rules apply:
 
 The board cannot remove a custodian by technical means, because a change of CloudHSM users needs
 three approvals. If three custodians refuse a valid removal, the only remedy is to create new
-root keys in a new AWS organization, and users must enroll them by hand. <<incidents>> describes the
+root keys in a new AWS organization. Users must then enroll them by hand. <<incidents>> describes the
 steps for the case that three custodians are unavailable, and they also apply here. We accept this
 risk, because the alternative is a board that can take the keys.
 
@@ -485,10 +502,19 @@ YubiKey, that uses a private key but does not reveal it.
 * The admin key approves only changes to HSM users.
 * The backup key decrypts the escrow share if the custodian loses the primary key.
 
+A security key needs the PIV application, which is the smart card function of a security key.
+CloudHSM accepts only an RSA 2048 key as an approval key <<chsm-mfa-key>>. A security key with only
+FIDO2, the standard for sign-in on websites, cannot make that signature.
+<<security-key-requirements>> lists all requirements and names a model.
+
 These rules apply in CloudHSM:
 
 * Each custodian has two CloudHSM users: one that approves the use of keys, and one that manages
   users. Each has its own approval key, on a separate personal security key.
+* The security key creates each approval key, and proves this with a certificate from its
+  manufacturer. The other custodians make sure that the certificate is valid before the HSM registers
+  the key. Otherwise, a custodian can register a key from a file, and each person who copies the file
+  can approve. See <<security-key-requirements>>.
 * CloudHSM uses the same key for approval and for sign-in <<chsm-mfa>>. Each of these users
   therefore signs in with its password and its approval key. A person who knows only the password
   cannot sign in, and cannot register a different approval key.
@@ -498,24 +524,30 @@ These rules apply in CloudHSM:
   custodians. An approval key never enters the HSM, so the HSM cannot export it. CloudHSM has one
   approval count for signatures and one for key management, which includes export. We set both to
   three. The HSM enforces this rule, and a person who controls our AWS account cannot remove it.
+* The two approval counts belong to the key. The owner sets them when the HSM creates the key
+  <<chsm-key-quorum-setup>>. CloudHSM documents no command that changes them later. A test in
+  link:aws-tests.adoc[the test plan] looks for such a command and records the result.
 * A separate CloudHSM user owns the root keys. This user has no approval key. In CloudHSM, only
   the owner can request the export or the sharing of a key, and each such request also needs
   three approvals. A custodian who owns the keys is therefore hard to replace.
 * The owner can delete a key without approval, because the approval rule in CloudHSM does not
   cover deletion. One person who knows the password of the owner can therefore delete the root
-  keys. For this reason, we split that password. It has 30 random characters in ten parts. Each
-  custodian receives six of the parts, encrypted for their primary key and their backup key. Any
-  three custodians together know the full password. Any two custodians lack one part of three
-  characters, and CloudHSM locks a user after five wrong passwords.
+  keys. For this reason, we split that password with Shamir's secret sharing, a standard method
+  that splits a secret into shares. The password has 30 random characters. Each custodian receives
+  one of five password shares, encrypted for their primary key and their backup key. Any three
+  shares restore the password. Two shares give no information about it.
 * The session computer sees the full password at each sign-in. Before the owner signs out, a
-  script therefore sets a new password and encrypts its new parts for the custodians.
-* An HSM backup contains the owner password of that moment. The custodians therefore label the parts
-  of each password with its date. They keep the old parts until AWS deletes the last backup that needs
+  script therefore sets a new password and encrypts its new shares for the custodians.
+* An HSM backup contains the owner password of that moment. The custodians therefore label the shares
+  of each password with its date. They keep the old shares until AWS deletes the last backup that needs
   them.
 * Three custodians who together know the password can still delete the root keys. The HSM backups
   and the escrow copy protect us.
 * Changes to CloudHSM users and passwords also need three approvals. Otherwise, one
   administrator can reset passwords and take over the custodian accounts.
+* The administrators can change the approval count for user management. The HSM accepts that
+  change only with as many approvals as the current count <<chsm-quorum-change>>. CloudHSM has a
+  separate count for changes to a count, and that count cannot be lower. We also set it to three.
 
 The custodians are also the administrators of the HSM. We do not give that role to a second group.
 Three administrators can probably reset the passwords of three custodians and take over their
@@ -533,24 +565,38 @@ We need the root keys only a few times each year. Between sessions, we delete th
 keeps an encrypted backup. AWS does not charge for a cluster without an HSM. We must turn off
 the automatic expiry of these backups <<chsm-backup>>.
 
+Nobody can delete a backup, because the SCP of the PKI account refuses that action
+<<organization-rules>>. A backup leaves only through expiry, and AWS does not delete the last
+backup of a cluster. AWS stores the backups in the Region of the cluster. The escrow copy
+therefore protects us if we lose that Region. A copy of the backups in a second Region is an open
+question. See <<open-questions>>.
+
 A backup contains the CloudHSM users of that moment. A former custodian can therefore still approve in
 an HSM that somebody restores from an old backup. After a change of users, the custodians first make
 sure that the new backup restores. A custodian with the `ceremony` role then turns on the expiry for
-all older backups, and AWS deletes them after the retention period of the cluster. The shortest
+all older backups. AWS deletes them after the retention period of the cluster. The shortest
 period is 7 days.
 
+[[build-keys]]
 === Build keys: AWS KMS
 
 The boot signing keys and the PCR key must sign at any time, so a person cannot approve each
 signature there. They are in AWS KMS, a shared HSM service. KMS never releases a private key.
 
-* Only the release workflow and Image Factory can ask for signatures. Both sign in with
+* Only the release workflow and Image Factory can ask for signatures with these keys. Both sign in with
   short-lived credentials, so there is no stored password.
 * The release signing key needs human approval in GitHub for each use.
-* AWS CloudTrail logs each signature <<kms-logs>>. Every month, we compare the log with the list of
-  published releases and with the Image Factory records.
+* AWS CloudTrail logs each signature <<kms-logs>>. A program, the signature monitor, receives each log
+  entry, usually within minutes, and compares it with the expected use of the key. It reports each signature that
+  it cannot explain in a public channel. See <<sign-monitor>>.
+* Every month, a custodian compares the full log with the list of published releases and with the Image
+  Factory records. The custodian also compares it with the alerts of the monitor. This comparison shows
+  if the monitor missed a signature.
 
 We do not use key files. Anyone who controls the build system can copy a file.
+
+The trust manifest also has a key in KMS, the _online key_. Only the signing workflow of the manifest
+can ask for signatures with it. The same log, monitor and access rules apply to it. See <<tuf-manifest>>.
 
 Custodians with a temporary role create each new KMS key before the root session that certifies it.
 They set the access rules of a key at that moment, and nobody can change them later. Any custodian can
@@ -565,7 +611,7 @@ that week starts.
 The PKI has its own AWS account in an AWS Organization. Nobody can sign in as the root user of that
 account. Custodians receive access only for a planned period, after three custodians approve it in
 the AWS console, and the access expires by itself. No custodian can use a build key, also not during
-a session. GitHub can ask for signatures with the release keys, but it cannot change the accounts or
+a session. GitHub can ask for signatures with the release keys and the online key, but it cannot change the accounts or
 give access to them.
 
 A separate management account controls the organization and contains no keys of the PKI. A build job
@@ -583,25 +629,67 @@ give access to the PKI account. See <<team-accounts>>.
 A single provider can close our account. We therefore keep an encrypted copy of the root keys
 outside AWS.
 
-. One custodian wipes a computer without a network connection, and creates an escrow key pair on it.
+. One custodian starts the escrow computer from the published image and creates an escrow key pair
+  on it. See <<escrow-computer>>.
 . The custodian splits the private half into five shares. Any three shares can restore it.
 . The custodian restores the private half from three shares and makes sure that it is identical.
 . Each custodian receives one share, encrypted for their primary key and their backup key.
 . Each custodian makes sure that both of their keys decrypt the share.
-. The custodians export a trial key and make sure that the private half can decrypt it.
-. The first custodian erases the private half and wipes the computer again.
+. The custodian encrypts a trial key with the public half, in the format that the HSM uses for an
+  export. The custodian makes sure that the private half can decrypt it.
+. The first custodian erases the private half and turns off the escrow computer.
+. The first custodian publishes the fingerprint of the public half. The security team puts the public
+  half in a new image of the session computer, and three custodians review that image. See
+  <<session-computer>>.
 . Three custodians approve an export of the root keys, encrypted with the public half.
-. At least three custodians store the encrypted export in different places. The first custodian
-  is not one of them.
+. The four other custodians each store the encrypted export in a different place. The first
+  custodian never receives it, because nobody can prove that this person erased the private half.
 . The custodians publish the fingerprint of the encrypted export in the trust manifest.
 
-The root keys never exist outside an HSM in readable form, unless we must use the escrow copy.
-The weak point is the computer in step 1. An attacker who reads it also needs the encrypted
-export, and the export needs three approvals.
+Steps 1 to 7 are one sitting, because the private half exists only in the memory of the escrow
+computer. The trial in step 6 therefore does not use the HSM. The review in step 8 can take days. The
+restore rehearsal with test keys makes sure that the private half of an escrow key can decrypt a real
+export from the HSM.
 
-The same applies to the first custodian. Nobody can
-prove that this person erased the private half, so they must never receive an encrypted export.
-See <<known-limits>>. A separate runbook contains the commands.
+The root keys never exist outside an HSM in readable form, unless we must use the escrow copy.
+The first weak point is the escrow computer. An attacker who reads it also needs the encrypted
+export. The export needs three approvals, but the four copies then exist for years. The secrecy of
+the private half is therefore the lasting protection.
+
+The second weak point is the first custodian. Nobody can prove that this person erased the private
+half, so they must never receive an encrypted export. See <<known-limits>>. A separate runbook
+contains the commands.
+
+[[escrow-computer]]
+==== The escrow computer
+
+The escrow computer is the computer that the first custodian uses in steps 1 to 7. It must meet
+these requirements.
+
+* It has no internal disk and no network connection. Wi-Fi and Bluetooth are off in the firmware, or
+  the custodian removes those parts.
+* It starts from read-only media and runs in memory. The private half therefore never reaches a
+  disk, and it is gone when the custodian turns off the computer. We do not rely on a wipe, because
+  an SSD keeps old blocks that the operating system cannot reach.
+* The runbook names the image of the operating system and its SHA-256 hash. We publish both one week
+  before the procedure. The first custodian and one other custodian each make sure that the hash
+  matches the signed release of the publisher.
+* The image contains all tools that the runbook uses. The custodian installs nothing.
+* The custodian adds a second source of random numbers, such as dice, to the source of the
+  operating system. A weak source gives an escrow key that an attacker can calculate, and no step
+  of this procedure detects that.
+* Data moves only on new removable media. Only the public keys of the custodians go in. The first
+  custodian compares each public key with the trust manifest. Only the public half and the encrypted
+  shares go out.
+* A witness who is not a custodian watches steps 1 to 7 in a video call on a second device.
+
+These requirements protect an honest custodian from malware and from a changed image. The other
+custodians cannot make sure from a distance that the first custodian met them. The requirements
+also do not stop changed firmware or a dishonest first custodian.
+
+We do not require Secure Boot on the escrow computer. Secure Boot proves only that a key in the
+firmware signed the image, and the hash comparison is stronger. This RFD also does not name the
+image, because each new escrow copy uses a current one.
 
 The trust manifest lists the fingerprint of the encrypted export. Each year, the custodians do these
 tests:
@@ -620,8 +708,12 @@ A custodian who loses a security key or a share, or who finds damage, does not w
 test. The custodian tells the security team within 24 hours. The same applies to the holder of a
 damaged export. A good export replaces a damaged one.
 
-If one share is lost, four shares remain, and three are sufficient. The custodians then make a new
-escrow copy only if a second share is lost. They make it from the root keys in CloudHSM.
+If a custodian loses one share, four shares remain, and three are sufficient. The custodians do not make a
+new escrow copy immediately. Each new copy needs an export of the root keys, and it leaves one more
+set of old shares that stay sensitive. But the project must not operate with four shares for an
+unlimited time. The custodians make a new escrow copy in the next yearly root session that is at
+least 30 days after the loss. If a custodian loses a second share before that session, they make the new
+copy immediately. In both cases, they make it from the root keys in CloudHSM.
 <<incidents>> describes the steps for a lost security key.
 
 If AWS blocks us, three custodians restore the keys and import them at another provider. For
@@ -639,7 +731,7 @@ travel.
 . One custodian starts the session runbook, which creates the session computer. See <<session-computer>>.
 . Two custodians compare the runbooks, their approvers and the session computer with the published
   version. They also make sure that only the named custodians hold the `ceremony` role. If something
-  differs, stop the session. See <<system-checks>>.
+  differs, stop the session, report the issue and plan a new date. See <<system-checks>>.
 . Create the HSM from the latest backup. No HSM runs between sessions, because an HSM that runs
   all year costs about USD 12,300. See <<cost>>.
 . Compare the list of HSM users with the published list. If they differ, stop the session.
@@ -715,6 +807,14 @@ with test keys before the first real session.
   KMS. Release images with the new key.
 | Each node needs its second key slot once.
 
+| The signature monitor reports a signature that we cannot explain
+| A custodian disables the key with `emergency-stop`, and does not wait for an explanation. Find the
+  caller and the time in the KMS log. If the signature belongs to an approved release or to a recorded
+  image, enable the key again with the `ceremony` role and repair the monitor. If it does not, follow the
+  steps for a leaked boot signing key or a leaked PCR key.
+| New releases or new images stop until a custodian enables the key again. If the signature is false, users follow
+  the steps for a leaked key.
+
 | An attacker controls the GitHub organization
 | Stop releases and disable the release boot signing key in the KMS. Use the Sigstore log to find false
   artifact signatures. Compare the KMS log with the published releases to find false signatures with
@@ -730,8 +830,9 @@ with test keys before the first real session.
 | None for nodes that run. New releases stop until this is complete, and Google Cloud first needs
   a new signing module.
 
-| Somebody signs in as the root user of the AWS management account, or resets its password
-| Treat this as an attack, because we never use that user. Disable all build keys. Take back control of
+| An alert reports a sign-in as the root user of the AWS management account, or a reset of its password
+| Each such event sends an alert to a public channel. See <<root-user>>. Treat the alert as an attack,
+  because we never use that user. Disable all build keys. Take back control of
   the mailbox and the phone number. Compare both accounts with the Terraform code, and approve a
   change that repairs each difference. Compare the KMS log with the published releases. If we cannot get
   control again, follow the steps for a closed account in a new AWS organization.
@@ -754,28 +855,29 @@ with test keys before the first real session.
 
 | A custodian loses a security key
 | The custodian gets a new security key. With a key that they still have, they decrypt their share
-  and their password parts and encrypt them for the new key. For a primary key or an admin key, a
+  and their password shares and encrypt them for the new key. For a primary key or an admin key, a
   separate session with three approvals resets that CloudHSM user, and the custodian registers the
   new key. Let the older HSM backups expire. For a primary key, three other custodians also approve
-  changes that delete the IAM Identity Center user, create a new one and update the approvers in both
-  systems. The custodian registers the new key for that user during a video call, and only then gets
+  changes in AWS. The changes delete the IAM Identity Center user, create a new one and update the
+  approvers in both systems. The custodian registers the new key for that user during a video call, and only then gets
   access again. Publish a new manifest.
 | None.
 
 | A custodian loses a share
-| No action for one share, because four remain and three are sufficient. If a second share is lost,
-  make a new escrow copy from the root keys in CloudHSM: a new escrow key, new shares and a new
-  export.
+| No immediate action for one share, because four remain and three are sufficient. Make a new escrow
+  copy from the root keys in CloudHSM: a new escrow key, new shares and a new export. Do this in the
+  next yearly root session that is at least 30 days after the loss. If a custodian loses a second share
+  before that session, make the new escrow copy immediately.
 | None.
 
 | Three or more custodians are unavailable
 | The remaining custodians cannot sign, and the escrow copy does not help. They also cannot approve
   access or a change in AWS. The board appoints new custodians. Create a new AWS organization and all
   root keys again. Publish a new first manifest, because the old one needs three signatures for a
-  successor. Each custodian publishes the fingerprint of their key again. When the new keys work, disable
+  successor. Each custodian publishes the hash of the new first manifest. When the new keys work, disable
   the old build keys with `emergency-stop`. The accounts of other teams continue to work, and the teams
   move them to the new organization.
-| Users compare the new manifest with the published fingerprints and enroll new keys by hand. Each node
+| Users compare the new manifest with the published hashes and enroll new keys by hand. Each node
   needs its second key slot once. Releases continue with the old build keys until the change is complete.
 
 | Three escrow shares and an encrypted export leak
@@ -815,8 +917,8 @@ Other users change only their image verification rules, if they have any.
 |===
 | Item | Estimate
 
-| AWS KMS, three keys
-| USD 3 each month, plus a small fee for each signature <<aws-price>>
+| AWS KMS, four keys
+| USD 4 each month, plus a small fee for each signature <<aws-price>>
 
 | AWS CloudHSM
 | Less than USD 100 for each root session, with two HSMs for one day at about USD 1.40 per hour
@@ -835,7 +937,7 @@ Other users change only their image verification rules, if they have any.
 
 <<custodian-keys,Root keys: AWS CloudHSM>> describes the three security keys of a custodian.
 
-The CloudHSM price of USD 1.40 applies to the Stockholm region (`eu-north-1`). The second HSM
+The CloudHSM price of USD 1.40 applies to the Stockholm Region (`eu-north-1`). The second HSM
 exists only to make sure that the new backup restores. A CloudHSM that runs all year costs about
 USD 12,300, so we must delete it after each session.
 
@@ -855,6 +957,8 @@ The rollout has five phases. Other sections refer to them by number.
   * Test the disk access risk in <<image-factory-risk>>.
   * Make the <<software-requirements,software changes>>.
   * Test three-person approval in CloudHSM with RSA 4096 keys.
+  * Test approval and sign-in in CloudHSM with an approval key on a security key. Record the command
+    that signs the token. See <<security-key-requirements>>.
   * Test the replacement of a custodian, a KMS import of the PCR key, and an escrow restore.
   * Make sure that a password alone cannot replace an approval key.
   * Write the runbooks in <<approvals>> and the runner in <<changes>>. A person who did not write them
@@ -866,16 +970,19 @@ The rollout has five phases. Other sections refer to them by number.
   * Test the <<repair-system,repair system>>. Break each system and repair it with the other.
   * Test the rules of the AWS Organization, the temporary access for a session and an approved change.
   * Test the first setup in <<root-user>>, and make sure that nobody can sign in as the root user
-    afterwards.
+    afterward.
   * Make sure that a person who manages the accounts of the teams cannot reach the PKI account.
   * Test whether the fixed KMS access rules stop an administrator who changes a signer role.
+  * Write the <<sign-monitor,signature monitor>>. Record what a log entry for a signature contains, and
+    how fast the monitor receives it.
   * Import the restored PCR key at Google Cloud.
   * Test a boot image with two Secure Boot signatures.
   * Write the tool that prepares certificates and firmware key files for a signature by the HSM.
+  * Do the tests of the trust manifest in <<tuf-manifest>>.
 . Sign artifacts. Set up the GitHub controls and Sigstore signatures. This phase needs no
   root session, so early preview releases can use it.
 . Appoint custodians. The board votes on five names. Create the AWS accounts and install the
-  runbooks, the runner and the repair system. Publish the first version of the trust
+  runbooks, the runner, the repair system and the signature monitor. Publish the first version of the trust
   manifest. It lists the custodian keys, the roles and both systems, so that the first root session
   can compare them. Rehearse a root session and an escrow restore.
 . Hold the first root session. Create the production keys and publish a version of the trust manifest
@@ -891,18 +998,20 @@ Otherwise, users enroll keys that we intend to discard.
 
 * Any three custodians who work together control the root keys completely. They can sign, export the
   keys and replace the other two custodians. No technical rule prevents this. The protection is the
-  choice of custodians: different employers, and at most two board members.
+  choice of custodians: different employers, at most two in one country, and at most two board members.
 * The custodian who creates the escrow key can keep a copy of its private half. With one encrypted
-  export, that person holds the root keys alone. This conflicts with our first goal. See
-  <<open-questions>>.
+  export, that person holds the root keys alone. This conflicts with our first goal. We accept
+  it, and the first custodian therefore never receives an export. See <<escrow>>.
 * Former custodians keep their old escrow shares, and the employer limit does not apply to them.
   Three old shares of one escrow key, with the export for that key, give the root keys.
 * The person who operates Image Factory can sign boot images and disk unlock policies alone. The
   firmware accepts these images in the same way as release images. This conflicts with our first
-  goal. See <<open-questions>>.
+  goal. The signature monitor finds only a signature that the operator did not record. See
+  <<open-questions>>.
 * If we lose AWS, we also lose the HSM that enforces three approvals.
 * One owner of the GitHub organization can change the release workflow, and can then use the
-  release signing key alone. This conflicts with our first goal. See <<open-questions>>.
+  release signing key alone. This conflicts with our first goal. The signature monitor reports that use,
+  usually within minutes, but it does not prevent it. See <<open-questions>>.
 * AWS does not let us delete the root user of the management account. We do not use it, but a person who
   controls its mailbox and its phone number can get it back. AWS Support can possibly do the same. That
   person can close the accounts or stop the logs. If the test in phase 1 fails, that person can also
@@ -910,7 +1019,7 @@ Otherwise, users enroll keys that we intend to discard.
   <<root-user>>.
 * If the main system and the repair system are broken at the same time, we lose control of the AWS
   accounts. The only remedy is the escrow copy and a new organization. See <<repair-system>>.
-* An approval in AWS is a sign-in, and not a signature that a person outside AWS can verify. A person who
+* An approval in AWS is a sign-in, and not a signature that a person outside AWS can test. A person who
   controls the sign-in service (IAM Identity Center) can approve as three custodians. That gives the
   `ceremony` role or a change to the accounts, but not the use of the root keys. CloudHSM has its own
   users and approval keys. See <<approvals>>.
@@ -922,8 +1031,9 @@ Otherwise, users enroll keys that we intend to discard.
 * The PKI shares an AWS Organization with other teams. A mistake in the permissions of `team-admin` can
   give access to the PKI account, and no SCP corrects it. See <<team-accounts>>.
 * GitHub, and AWS through KMS, can technically sign in our name. The Sigstore log makes false
-  artifact signatures visible, but boot image signatures have no public log. The root keys do not
-  have this limit, because AWS cannot use keys in CloudHSM.
+  artifact signatures visible, but boot image signatures have no public log. The KMS log and the
+  signature monitor show who signed and when, but not what. The root keys do not have this limit,
+  because AWS cannot use keys in CloudHSM.
 * The three-approval rule protects the keys, but not the source code. If reviewers approve malicious code,
   our systems sign it. Reproducible builds and review rules need their own RFD.
 * RSA and elliptic curve keys do not resist a large quantum computer. <<post-quantum>> contains
@@ -943,11 +1053,6 @@ Otherwise, users enroll keys that we intend to discard.
   address and the phone number of the root user of the management account. We do not use that user, but
   a person who controls both can get access to it. Who controls each of them, so that no person controls
   both?
-. Do we accept the escrow copy? It protects us from the loss of our AWS account, but it creates
-  a second way to reach the root keys. We recommend it. However, one custodian creates the escrow
-  key alone and can keep a copy. We must decide if we accept that, or if we design an export that
-  needs no single creator. One proposal is a rented server at a provider instead of a computer of one
-  custodian. Custodians can then transfer it easily, but it needs a network connection.
 . Who are the first custodians? The preliminary board appoints them. We need at least three
   people outside the board before the first root session with production keys.
 . Is the protection of the <<session-computer,session computer>> sufficient? Two points are open. First,
@@ -969,10 +1074,18 @@ Otherwise, users enroll keys that we intend to discard.
 . Do we accept approvals in the AWS console? AWS enforces the three approvals, and we need no approval
   software of our own. However, the approvals depend on the AWS sign-in of each custodian. There are two
   alternatives. In the first, custodians sign each request with their security keys, and our own program
-  verifies the signatures. This does not depend on the sign-in service, but we must write and protect
+  tests the signatures. This does not depend on the sign-in service, but we must write and protect
   that program, and custodians need a separate tool. In the second, a GitHub workflow does the tasks after
   approvals in GitHub. One owner of the GitHub organization can then change the accounts. AWS Multi-party
   approval does not support these tasks <<aws-mpa>>. See <<approvals>>, <<changes>> and <<repair-system>>.
+. Do we keep a copy of the HSM backups in a second Region? AWS stores the backups in the Region of the
+  cluster. If we lose that Region, only the escrow copy remains. A copy in a second Region has no cluster
+  and no expiry. It is also a second place from which somebody can restore the root keys. Until we decide,
+  the SCP refuses the copy. See <<organization-rules>>.
+. Does RFD 2 cover a custodian who gives up a board seat? <<custodians-board>> lets a third custodian
+  on the board leave the board, so that the board does not have to replace a custodian. RFD 2 must then
+  say how the board fills the empty seat. It must also say if an elected custodian can decline the seat
+  before the term starts. If RFD 2 does not cover this, we change RFD 2.
 
 include::aws-account.adoc[]
 
@@ -982,6 +1095,10 @@ include::image-factory.adoc[]
 
 include::dbx-recovery.adoc[]
 
+include::security-keys.adoc[]
+
+include::trust-manifest.adoc[]
+
 [bibliography]
 == References
 
@@ -989,8 +1106,14 @@ include::dbx-recovery.adoc[]
 - [[[fulcio]]] Sigstore. https://docs.sigstore.dev/certificate_authority/overview/[Fulcio certificate authority].
 - [[[kms-import]]] AWS. https://docs.aws.amazon.com/kms/latest/developerguide/importing-keys-conceptual.html[Create a KMS key with imported key material].
 - [[[kms-logs]]] AWS. https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html[Logging AWS KMS API calls].
+- [[[kms-sign-log]]] AWS. https://docs.aws.amazon.com/kms/latest/developerguide/ct-sign.html[CloudTrail log entries for the Sign operation].
+- [[[eb-readonly]]] AWS. https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html[Receiving read-only management events from AWS services].
 - [[[chsm-quorum]]] AWS. https://docs.aws.amazon.com/cloudhsm/latest/userguide/key-quorum-auth-chsm-cli.html[CloudHSM quorum authentication for key usage].
+- [[[chsm-key-quorum-setup]]] AWS. https://docs.aws.amazon.com/cloudhsm/latest/userguide/key-quorum-auth-chsm-cli-first-time.html[CloudHSM quorum setup for crypto users].
+- [[[chsm-quorum-change]]] AWS. https://docs.aws.amazon.com/cloudhsm/latest/userguide/quorum-auth-chsm-cli-min-value.html[Change the quorum minimum value in CloudHSM].
 - [[[chsm-mfa]]] AWS. https://docs.aws.amazon.com/cloudhsm/latest/userguide/quorum-mfa-cloudhsm-cli.html[CloudHSM quorum authentication and MFA].
+- [[[chsm-mfa-key]]] AWS. https://docs.aws.amazon.com/cloudhsm/latest/userguide/mfa-key-pair-cloudhsm-cli.html[MFA key pair requirements for CloudHSM].
+- [[[idc-mfa]]] AWS. https://docs.aws.amazon.com/singlesignon/latest/userguide/mfa-types.html[Available MFA types for IAM Identity Center].
 - [[[chsm-faq]]] AWS. https://aws.amazon.com/cloudhsm/faqs/[CloudHSM FAQ].
 - [[[chsm-backup]]] AWS. https://docs.aws.amazon.com/cloudhsm/latest/userguide/manage-backup-retention.html[CloudHSM backup retention].
 - [[[sso-roles]]] AWS. https://docs.aws.amazon.com/singlesignon/latest/userguide/referencingpermissionsets.html[Referencing permission sets in resource policies].
@@ -1002,6 +1125,7 @@ include::dbx-recovery.adoc[]
 - [[[root-recovery]]] AWS. https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa_lost-or-broken.html[Recover an MFA protected identity in IAM].
 - [[[aws-price]]] AWS. https://aws.amazon.com/kms/pricing/[KMS pricing].
 - [[[yubikey-price]]] Yubico. https://www.yubico.com/product/yubikey-5-nfc/[YubiKey 5 NFC], price in December 2026.
+- [[[yubico-eucleak]]] Yubico. https://www.yubico.com/support/security-advisories/ysa-2024-03/[Security advisory YSA-2024-03].
 - [[[gcp-alg]]] Google. https://docs.cloud.google.com/kms/docs/algorithms[Cloud KMS algorithms].
 - [[[gcp-pam]]] Google. https://docs.cloud.google.com/iam/docs/pam-overview[Privileged Access Manager].
 - [[[gcp-sthsm]]] Google. https://docs.cloud.google.com/kms/docs/single-tenant-hsm[Single-tenant Cloud HSM].
@@ -1018,3 +1142,6 @@ include::dbx-recovery.adoc[]
 - [[[systemd-pcrlock]]] systemd. https://www.freedesktop.org/software/systemd/man/262/systemd-pcrlock.html[systemd-pcrlock manual, version 262].
 - [[[yubico-pqc]]] Yubico. https://www.yubico.com/pqc-beta-program[PQC beta program].
 - [[[tuf]]] The Update Framework. https://theupdateframework.io/docs/metadata/[Roles and metadata].
+- [[[tuf-spec]]] The Update Framework. https://theupdateframework.github.io/specification/latest/[Specification], version 1.0.37.
+- [[[tuf-on-ci]]] The Update Framework. https://github.com/theupdateframework/tuf-on-ci[tuf-on-ci].
+- [[[tuf-on-ci-online]]] The Update Framework. https://github.com/theupdateframework/tuf-on-ci/blob/main/docs/ONLINE-SIGNING-SETUP.md[tuf-on-ci: online signing setup].
