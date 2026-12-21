@@ -8,7 +8,7 @@
 :revremark: State: {state} | {discussion}
 
 = RFD 2 Governance Structure
-Hayden Young <hayden@hayden.moe>
+Hayden Young <hayden@medea.systems>
 
 Medea is a community-driven project, and as such, it is important to have a
 clear governance structure in place to ensure that decisions are made in a fair
