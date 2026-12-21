@@ -8,7 +8,7 @@
 :revremark: State: {state} | {discussion}
 
 = RFD 1 Requests for Discussion
-Hayden Young <hayden@hayden.moe>
+Hayden Young <hayden@medea.systems>
 
 Writing down ideas is important:  it allows them to be rigorously formulated
 (even while nascent), candidly discussed and transparently shared. We capture
