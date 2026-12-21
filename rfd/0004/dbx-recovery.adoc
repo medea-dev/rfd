@@ -1,0 +1,106 @@
+// Appendix of RFD 4. README.adoc includes this file.
+[appendix]
+[[dbx-recovery]]
+== Recovery after a dbx update
+
+A dbx update has two effects. The firmware refuses each image that the old key signed, and the
+value of PCR 7 changes. Both effects start at the next boot. A node that runs continues to run
+until it restarts.
+
+We do not offer a way to take a dbx update back. A dbx update is a file that the KEK signed. The
+signature covers the new list and a timestamp, and it names no machine. Each machine that trusts
+our KEK therefore accepts the same file, if the timestamp is newer than that of its current dbx.
+
+To remove a dbx entry, we must sign a file that replaces the dbx with a shorter list. Such a file
+is not limited to the machine that needs the recovery. An attacker who holds the leaked signing
+key can apply the file to any other machine where they can write firmware variables. That machine
+then accepts images with the leaked signature again. PCR 7 also returns to its old value, so the
+TPM releases the disk key to such an image. We therefore never sign such a file.
+
+The only way back is to clear the key lists in the firmware setup and enroll them again. That
+needs access to the console of the machine.
+
+=== Two upgrades before the dbx update
+
+A node keeps two images on the disk: the image that it runs and the rollback image. One upgrade
+replaces only one of them. The user must therefore upgrade two times before the dbx update:
+
+.Both images on the disk need the new signature
+image::dbx-upgrades.svg["At the start, the running image and the rollback image have the old signature, and the node refuses the dbx update. After upgrade 1, only the running image has the new signature, and the node still refuses. After upgrade 2, both images have the new signature, and the node accepts the dbx update.",width=960]
+
+. Upgrade to the re-signed build of the previous release.
+. Upgrade to the re-signed build of the current release.
+. Make sure that the disk has a second key slot.
+. Apply the dbx update.
+
+If the dbx update blocks a vulnerable release, use a fixed release
+for both upgrades.
+
+=== Rollback to an older release
+
+To go back to a different release, the user upgrades to the build of that release that we signed
+again. This is a normal upgrade through the API, and it needs no physical access. That build has the
+same content as the original and a new signature.
+
+We sign only the supported releases again. A node cannot go back to a release that is out of
+support.
+
+=== Recovery of a node
+
+The recovery depends on the state of the node. In this table, _out-of-band access_ means a
+management controller with virtual media, or network boot. Both let the user start the machine
+from an image without a visit.
+
+[cols="3,4,2"]
+|===
+| State of the node | Recovery | Access
+
+| The node runs an old image, and it did not restart after the dbx update.
+| Make sure that the disk has a second key slot, and add one if necessary. Then upgrade to a re-signed
+  image. The upgrade restarts the node, and PCR 7 changes at that restart. The node opens the disk with
+  the second key slot. The user then removes the TPM slot from the machine configuration and adds it
+  again.
+| Remote, through the API.
+
+| The node restarted, and the firmware accepts its image. The disk has a second key slot.
+| The node opens the disk with the second key slot. The user then removes the TPM slot from the
+  machine configuration and adds it again.
+| Remote, through the API.
+
+| The node restarted, and the firmware accepts its image. The disk has only the TPM slot.
+| The TPM does not release the disk key. The user can clear the key lists in the firmware setup
+  and enroll them again without the new dbx entry. We expect that PCR 7 then returns to its old
+  value and that the node opens the disk. The user then adds a second key slot and applies the dbx
+  update again. If this fails, the data on this node is lost. Start the node from a re-signed
+  installer image, erase the disk, and add the node to the cluster again.
+| Remote with out-of-band access. The firmware setup also needs a remote console. Otherwise
+  physical.
+
+| The node restarted, and the firmware refuses both images on the disk.
+| Start the node from a re-signed installer image and install the boot files again. The disk
+  then needs its second key slot, as in the rows above.
+| Remote with out-of-band access. Otherwise physical.
+|===
+
+The last row occurs only if the user forces the update. A node refuses a dbx update that blocks
+the image that it runs or its rollback image. See <<software-requirements>>.
+
+For the last row, the user can also turn off Secure Boot in the firmware setup. The node then
+starts its old image, opens the disk with the second key slot, and accepts an upgrade through the
+API. The user turns Secure Boot on again after the upgrade. Some management controllers can
+change this configuration remotely. Without one, it needs physical access.
+
+For a virtual machine, the console of the hypervisor or of the cloud provider replaces physical
+access. The user can attach a new image there, so each recovery is remote.
+
+A recovery is therefore remote in three cases:
+
+* The node did not restart yet, and the user adds a second key slot before the restart.
+* The node starts and its disk has a second key slot.
+* The machine has out-of-band access.
+
+In all other cases, somebody must go to the machine. Our documentation must therefore tell users
+to have a second key slot and out-of-band access before they apply a dbx update. Phase 1 of the
+<<rollout,rollout>> must test each row of the table. It must test whether PCR 7 returns to its old
+value in the third row. It must also test whether the installer keeps the data on the disk in the
+last row.

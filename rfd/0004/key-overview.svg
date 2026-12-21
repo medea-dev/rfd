@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 655" width="960" height="655" role="img" aria-labelledby="t" font-family="Helvetica, Arial, sans-serif">
+<title id="t">Medea keys: who controls them, which systems use them, and what they protect</title>
+<style>
+@media (prefers-color-scheme: dark) {
+  .bg { fill: #0d1117 }
+  .t { fill: #f0f6fc }
+  .t2 { fill: #c9d1d9 }
+  .af { fill: #9da7b3 }
+  .as { stroke: #9da7b3 }
+  .sep { stroke: #30363d }
+  .r { fill: #4a2a12; stroke: #f0a35e }
+  .b { fill: #14305c; stroke: #79b0ff }
+  .g { fill: #173a22; stroke: #6fcf82 }
+}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444" class="af"/></marker></defs>
+<rect width="960" height="655" fill="#fff" class="bg"/>
+<text x="220.0" y="28" font-size="16" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Custodians control</text>
+<text x="220.0" y="47" font-size="12.5" font-weight="normal" fill="#555" class="t2" text-anchor="middle">3 of 5 must approve</text>
+<text x="520.0" y="28" font-size="16" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Release systems use</text>
+<text x="520.0" y="47" font-size="12.5" font-weight="normal" fill="#555" class="t2" text-anchor="middle">no custodian is necessary</text>
+<text x="820.0" y="28" font-size="16" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Result</text>
+<text x="820.0" y="47" font-size="12.5" font-weight="normal" fill="#555" class="t2" text-anchor="middle">what users rely on</text>
+<line x1="10" y1="62" x2="950" y2="62" stroke="#ccc" class="sep"/>
+<text x="14" y="195.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="start">Boot</text>
+<rect x="110" y="78" width="220" height="52" rx="6" fill="#fde8d7" class="r" stroke="#b45309" stroke-width="1.5"/>
+<text x="220.0" y="100" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Platform Key (PK)</text>
+<text x="220.0" y="119" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">AWS CloudHSM</text>
+<line x1="220" y1="130" x2="220" y2="162" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="230" y="150.0" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="start">controls</text>
+<rect x="110" y="164" width="220" height="52" rx="6" fill="#fde8d7" class="r" stroke="#b45309" stroke-width="1.5"/>
+<text x="220.0" y="186" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Key Exchange Key (KEK)</text>
+<text x="220.0" y="205" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">AWS CloudHSM</text>
+<line x1="220" y1="216" x2="220" y2="248" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="230" y="236.0" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="start">controls the db, which lists</text>
+<rect x="110" y="250" width="220" height="52" rx="6" fill="#fde8d7" class="r" stroke="#b45309" stroke-width="1.5"/>
+<text x="220.0" y="272" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Boot CA</text>
+<text x="220.0" y="291" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">AWS CloudHSM</text>
+<line x1="330" y1="276" x2="410" y2="276" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="370.0" y="268" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">certifies</text>
+<rect x="410" y="250" width="220" height="52" rx="6" fill="#dbeafe" class="b" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="520.0" y="272" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Boot signing keys</text>
+<text x="520.0" y="291" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">AWS KMS</text>
+<line x1="630" y1="276" x2="710" y2="276" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="670.0" y="268" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">sign</text>
+<rect x="710" y="250" width="220" height="52" rx="6" fill="#e7f5e9" class="g" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="820.0" y="272" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Boot images</text>
+<text x="820.0" y="291" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">Secure Boot accepts them</text>
+<line x1="10" y1="318" x2="950" y2="318" stroke="#ccc" class="sep"/>
+<text x="14" y="365.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="start">Disk</text>
+<rect x="110" y="334" width="220" height="52" rx="6" fill="#fde8d7" class="r" stroke="#b45309" stroke-width="1.5"/>
+<text x="220.0" y="356" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">PCR key (original)</text>
+<text x="220.0" y="375" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">AWS CloudHSM</text>
+<line x1="330" y1="360" x2="410" y2="360" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="370.0" y="352" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">copied to</text>
+<rect x="410" y="334" width="220" height="52" rx="6" fill="#dbeafe" class="b" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="520.0" y="356" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">PCR key (copy)</text>
+<text x="520.0" y="375" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">AWS KMS</text>
+<line x1="630" y1="360" x2="710" y2="360" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="670.0" y="352" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">signs</text>
+<rect x="710" y="334" width="220" height="52" rx="6" fill="#e7f5e9" class="g" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="820.0" y="356" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Disk unlock policy</text>
+<text x="820.0" y="375" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">TPM releases the disk key</text>
+<line x1="10" y1="402" x2="950" y2="402" stroke="#ccc" class="sep"/>
+<text x="14" y="449.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="start">Artifacts</text>
+<rect x="410" y="418" width="220" height="52" rx="6" fill="#dbeafe" class="b" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="520.0" y="440" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">GitHub Actions identity</text>
+<text x="520.0" y="459" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">Sigstore certificate</text>
+<line x1="630" y1="444" x2="710" y2="444" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="670.0" y="436" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">signs</text>
+<rect x="710" y="418" width="220" height="52" rx="6" fill="#e7f5e9" class="g" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="820.0" y="440" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Release artifacts</text>
+<text x="820.0" y="459" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">images, files, SBOMs</text>
+<line x1="10" y1="486" x2="950" y2="486" stroke="#ccc" class="sep"/>
+<text x="14" y="533.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="start">Websites</text>
+<rect x="410" y="502" width="220" height="52" rx="6" fill="#dbeafe" class="b" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="520.0" y="524" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Public CA</text>
+<text x="520.0" y="543" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">ACME</text>
+<line x1="630" y1="528" x2="710" y2="528" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="670.0" y="520" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">issues</text>
+<rect x="710" y="502" width="220" height="52" rx="6" fill="#e7f5e9" class="g" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="820.0" y="524" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">TLS certificates</text>
+<text x="820.0" y="543" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">Medea sites</text>
+<line x1="10" y1="570" x2="950" y2="570" stroke="#ccc" class="sep"/>
+<text x="14" y="617.0" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="start">Manifest</text>
+<rect x="110" y="586" width="220" height="52" rx="6" fill="#fde8d7" class="r" stroke="#b45309" stroke-width="1.5"/>
+<text x="220.0" y="608" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Custodian personal keys</text>
+<text x="220.0" y="627" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">security keys</text>
+<line x1="330" y1="612" x2="710" y2="612" stroke="#444" class="as" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="520.0" y="604" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">sign</text>
+<rect x="710" y="586" width="220" height="52" rx="6" fill="#e7f5e9" class="g" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="820.0" y="608" font-size="15" font-weight="bold" fill="#1a1a1a" class="t" text-anchor="middle">Trust manifest</text>
+<text x="820.0" y="627" font-size="12.5" font-weight="normal" fill="#333" class="t2" text-anchor="middle">lists the valid keys</text>
+</svg>

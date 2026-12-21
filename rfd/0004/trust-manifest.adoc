@@ -1,0 +1,244 @@
+// Appendix of RFD 4. README.adoc includes this file and holds the references.
+[appendix]
+[[tuf-manifest]]
+== The trust manifest in TUF
+
+<<trust-manifest>> lists the content of the trust manifest. This appendix describes how we sign it,
+publish it and read it.
+
+Software reads the manifest, and not only people. Software that reads a signed file must do more than
+test a signature. It must also refuse an old copy, a copy that somebody holds back, and a new key that
+the old keys did not approve. The Update Framework (TUF) <<tuf-spec>> is a standard for these rules.
+Libraries for Go, Python, Rust and JavaScript apply them, so we do not write that code ourselves.
+
+TUF also separates two tasks. The custodians sign the content, and they do so only when it changes. A
+key in the KMS signs a daily statement that the published copy is current. No person has a task
+between two changes.
+
+=== Roles
+
+A _role_ in TUF is a set of keys and the number of signatures that a file needs. That number is the
+_threshold_. Each role signs one _metadata file_, which is a signed file that describes other files.
+A _target_ is a file that the metadata protects. For us, the targets are the files of the manifest.
+
+[cols="1,2,2,1,2"]
+|===
+| Role | What its file contains | Keys | Threshold | Valid for
+
+| root
+| The public keys and the threshold of each role
+| The five custodian keys
+| 3
+| 13 months
+
+| targets
+| The name, the length and the hash of each manifest file
+| The five custodian keys
+| 3
+| 13 months
+
+| snapshot
+| The version numbers of the other files
+| The online key
+| 1
+| 7 days
+
+| timestamp
+| The hash of the current snapshot file
+| The online key
+| 1
+| 7 days
+|===
+
+The rule in <<trust-manifest>> stays the same: three of five custodians sign each change. A new root
+file needs three signatures from the custodians in the previous root file. It also needs three
+signatures from the custodians that it names <<tuf-spec>>. A reader therefore follows a chain from
+the first root file to the current one.
+
+We do not use delegation, which lets the targets role give a part of the content to other keys. Each
+value in the manifest is a value that custodians or software compare with a real system. A key that
+signs without a person must therefore not sign content.
+
+=== Keys
+
+Each custodian has one manifest key. It is an ECDSA key in the PIV application of the primary key, in
+a slot that the approval key does not use. The rules in <<security-key-requirements>> apply: the
+security key creates the private key, and it asks for a PIN and a touch. Each custodian publishes
+the attestation of the manifest key.
+
+The _online key_ is an ECDSA key in AWS KMS, in the PKI account. These rules apply to it:
+
+* Only the role `manifest-signer` can sign with it. Only the signing workflow in `medea-dev/trust`,
+  on its main branch, can use that role. The fixed rules in <<key-rules>> apply.
+* It signs only the snapshot file and the timestamp file. It cannot change the content of the
+  manifest or the keys of a role.
+* Each custodian can disable it with `emergency-stop`. The timestamp then expires within 7 days, and
+  all readers notice. See <<tuf-stale>>.
+* The signature monitor reports each use that does not match the daily schedule or a merged change.
+  See <<sign-monitor>>.
+* A new root file replaces it. That needs three custodians, but it does not need AWS.
+
+We do not use Sigstore for these two files. The tool marks that method as experimental, and some
+client libraries do not support it <<tuf-on-ci-online>>.
+
+=== Files of the manifest
+
+The manifest is a small number of files, one for each group of values:
+
+* The certificates and the fingerprints of the PK, the KEK, the Boot CA and the PCR key, and the
+  fingerprint of the encrypted export
+* The active and the revoked boot signing certificates
+* The workflow identities that can sign releases, and the installer key of Image Factory
+* The roles in AWS and their rules, the runbooks, the runner and the repair system
+* The fingerprints of the session runbook, the session program and the image of the session computer
+* The approval keys and the encryption keys of the custodians, with their attestations
+
+The manifest keys of the custodians are in the root file. The version number and the expiry date of
+<<trust-manifest>> are fields of each metadata file. This RFD does not specify the format of the
+manifest files.
+
+=== How a change gets its signatures
+
+We operate the repository with tuf-on-ci <<tuf-on-ci>>. This tool keeps the metadata in a Git
+repository, and GitHub workflows do the steps between the signatures. Sigstore and GitHub use it for
+their own trust roots.
+
+. A custodian or a maintainer changes a manifest file on a branch with a name that starts with
+  `sign/`.
+. A workflow opens a pull request. It shows the change and the custodians who did not sign yet.
+. Each custodian reads the change on their own computer and compares it with its source. For a root
+  session, the source is the published results. For a change in AWS, it is the approved request.
+. Each custodian runs `tuf-on-ci-sign` with the name of the branch, enters the PIN and touches the
+  security key. The tool adds the signature to the branch.
+. After three signatures, a maintainer merges the pull request.
+. The signing workflow signs a new snapshot file and a new timestamp file with the online key.
+. The publish workflow copies all files to the public website.
+
+The custodians do not have to sign at the same time, and they do not need the `ceremony` role or the
+HSM. A change in AWS between two root sessions therefore gets its manifest version without a session.
+
+Three tasks have no manual step:
+
+* Each day, the signing workflow signs a new timestamp file. It also signs a new snapshot file before
+  the old one expires.
+* 60 days before the root file or the targets file expires, a workflow opens the pull request for a
+  new version. The custodians sign it in the yearly root session.
+* Software downloads the manifest and tests the signatures, the version numbers and the expiry
+  dates.
+
+The three custodian signatures stay manual. The decision of three people is the protection, and a
+program cannot make that decision.
+
+=== How software reads the manifest
+
+Each program that reads the manifest contains a copy of a root file. The operating system, the
+installer and the command-line tools get this copy when we build them. A client library then does
+these steps <<tuf-spec>>:
+
+. Download each newer root file in sequence. Accept a file only if the previous root file and the
+  new root file both approve it.
+. Download the timestamp file, the snapshot file and the targets file. Refuse a file with a wrong
+  signature, an expiry date in the past, or a version number lower than the last accepted one.
+. Download the manifest files, and compare each length and hash with the targets file.
+. Store the accepted files for the next run.
+
+The first root file has no predecessor. Each custodian therefore publishes its SHA-256 hash in a
+place that they control, such as a personal website. That file names all five manifest keys, so one
+hash covers them. A person who builds our software from source can compare the root file in the
+source with those hashes.
+
+The address of the repository is in a domain of the project, and not in a GitHub domain. If we leave
+GitHub, the address in existing software stays valid. Anyone can keep a copy of the files, because
+the signatures protect them and the server does not.
+
+[[tuf-stale]]
+=== If the published copy is old
+
+A timestamp file is valid for 7 days, and the signing workflow replaces it each day. If the workflow
+stops, we have six days to repair it. After that, a reader refuses the published copy.
+
+A reader that cannot get a current copy keeps the last version that it accepted. These rules apply:
+
+* A node continues to operate with the keys that it trusts. It accepts no key change, and it reports
+  the problem to its operator.
+* A command-line tool tests a release with the last accepted version and prints a warning.
+* The inspection before a root session needs a current copy. If the custodians cannot get one, they
+  stop the session. See <<system-checks>>.
+
+The root file and the targets file are valid for 13 months, as before. If the custodians do not
+sign a new version in time, each reader behaves in the same way.
+
+=== When something goes wrong
+
+These rows add to the table in <<incidents>>.
+
+[cols="2,3,2"]
+|===
+| Event | Response | Effect on users
+
+| The signing workflow or the public website stops
+| Repair it within six days. If GitHub is the cause, sign the two files with another TUF tool and
+  publish them on another server.
+| None in the first six days. After that, see <<tuf-stale>>.
+
+| The signature monitor reports a use of the online key that we cannot explain
+| A custodian disables the key with `emergency-stop`. Three custodians sign a new root file that names
+  a new online key.
+| Readers keep their last accepted version until the new root file exists. No content was at risk.
+
+| An attacker controls the GitHub organization
+| The attacker can use the online key through the workflow, and can publish an old version that did
+  not expire. The attacker cannot change the content. Disable the online key. Publish a new root file
+  on a server that we control.
+| A reader that already accepted a newer version refuses the old one. A new reader can accept an old
+  version for 7 days at most after we disable the key.
+
+| A custodian leaves, or loses the primary key
+| Three of the other custodians sign a new root file without the old manifest key. It names the
+  manifest key of the replacement, or the new key of the same custodian.
+| None.
+
+| Three or more custodians are unavailable
+| Nobody can sign a new root file. The new custodians make a new first root file, and each of them
+  publishes its hash. We release all software again with that file.
+| Users install software that contains the new root file. Old software continues with the last version
+  that it accepted.
+
+| AWS blocks us or closes the account
+| The online key is gone. Three custodians sign a new root file that names an online key at another
+  provider.
+| None, if this takes less than six days.
+|===
+
+=== Limits
+
+* tuf-on-ci has no stable release, and its version number starts with 0. The files that it writes
+  follow the TUF standard, so another tool can read and sign them.
+* tuf-on-ci runs on GitHub. A person who controls our GitHub organization can stop the workflows or
+  publish an old version, but cannot sign content. The response is in the table above.
+* A maintainer merges the pull request. A person who controls the organization can merge a change
+  without three signatures. Readers refuse that version, because the signatures of the custodians are
+  missing.
+* A new reader with an old root file can accept an old version of the content. This needs control of
+  the server and of the online key, and it ends 7 days after we disable that key. If we do not notice,
+  it ends when the old version expires, after 13 months at most.
+* A custodian signs what the tool shows. Each custodian must therefore compare the change with its
+  source, and not only with the pull request.
+
+=== Tests in phase 1
+
+Do these tests with test keys before the custodians make the first root file:
+
+* Sign a change with three security keys of the recommended model. Use a manifest key in a PIV slot
+  next to the approval key.
+* Make sure that tuf-on-ci signs the snapshot file and the timestamp file with one ECDSA key in AWS
+  KMS.
+* Make sure that the fixed key rules accept the signing workflow and refuse a workflow on another
+  branch.
+* Read the repository with the client library of each language that we use.
+* Replace a custodian key and the online key. Make sure that software with the first root file
+  follows the chain.
+* Stop the signing workflow for 8 days. Make sure that each reader keeps its last version and reports
+  the problem.
+* Publish an older version. Make sure that each reader refuses it.
+* Sign and publish a version without GitHub.
